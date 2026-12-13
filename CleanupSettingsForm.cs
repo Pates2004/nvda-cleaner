@@ -6,7 +6,7 @@ namespace TrashCleaner;
 internal static class CleanupPreferences
 {
     private sealed record SavedSelection(string[] Targets, int? MinimumAgeDays, CustomFolder[]? CustomFolders,
-        string[]? HiddenTargets, JsonElement? Exclusions);
+        string[]? HiddenTargets, JsonElement? Exclusions, CleanupReporting? Reporting);
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     public static string FilePath { get; } = Path.Combine(AppContext.BaseDirectory, "cleanup-settings.json");
 
@@ -30,7 +30,8 @@ internal static class CleanupPreferences
             {
                 CustomFolders = custom,
                 HiddenTargets = hidden,
-                Exclusions = ReadExclusions(stored.Exclusions)
+                Exclusions = ReadExclusions(stored.Exclusions),
+                Reporting = stored.Reporting ?? new()
             };
         }
         catch (FileNotFoundException)
@@ -62,7 +63,7 @@ internal static class CleanupPreferences
         {
             SavedSelection stored = new([.. selection.Targets.Order(StringComparer.Ordinal)], selection.MinimumAgeDays,
                 [.. selection.CustomFolders], [.. selection.HiddenTargets.Order(StringComparer.Ordinal)],
-                JsonSerializer.SerializeToElement(selection.Exclusions, JsonOptions));
+                JsonSerializer.SerializeToElement(selection.Exclusions, JsonOptions), selection.Reporting);
             File.WriteAllText(temporary, JsonSerializer.Serialize(stored, JsonOptions));
             File.Move(temporary, path, overwrite: true);
         }
@@ -91,6 +92,9 @@ internal sealed class CleanupSettingsForm : Form
     private readonly Button edit = new() { Text = "&Edytuj folder…", AutoSize = true };
     private readonly Button remove = new() { Text = "Usuń &pozycję", AutoSize = true };
     private readonly Button removeAll = new() { Text = "Usuń w&szystkie", AutoSize = true };
+    private readonly CheckBox showSummary = new() { Text = "Pokaż po&dsumowanie po czyszczeniu", AutoSize = true };
+    private readonly CheckBox autoSaveReport = new() { Text = "Zapisuj raport auto&matycznie", AutoSize = true };
+    private readonly CheckBox askToSaveReport = new() { Text = "Pyta&j o zapisanie raportu po czyszczeniu", AutoSize = true };
     private readonly ComboBox age = new()
     {
         DropDownStyle = ComboBoxStyle.DropDownList,
@@ -103,7 +107,8 @@ internal sealed class CleanupSettingsForm : Form
         {
             CustomFolders = custom.ToArray(),
             HiddenTargets = new HashSet<string>(hidden, StringComparer.Ordinal),
-            Exclusions = exclusions
+            Exclusions = exclusions,
+            Reporting = new(showSummary.Checked, autoSaveReport.Checked, askToSaveReport.Checked)
         };
 
     public CleanupSettingsForm(CleanupSelection selected)
@@ -161,6 +166,11 @@ internal sealed class CleanupSettingsForm : Form
         age.Items.AddRange(CleanupTargets.AgeOptions);
         age.SelectedItem = CleanupTargets.AgeOptions.Single(option => option.Days == selected.MinimumAgeDays);
         layout.Controls.Add(age);
+
+        showSummary.Checked = selected.Reporting.ShowSummary;
+        autoSaveReport.Checked = selected.Reporting.AutoSave;
+        askToSaveReport.Checked = selected.Reporting.AskToSave;
+        layout.Controls.AddRange([showSummary, autoSaveReport, askToSaveReport]);
 
         Button selectAll = new() { Text = "&Zaznacz wszystkie", AutoSize = true };
         Button clearAll = new() { Text = "Od&znacz wszystkie", AutoSize = true };

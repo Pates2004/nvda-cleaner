@@ -36,7 +36,24 @@ internal sealed record DrivePlan(
     public string Path => Location.Path;
 }
 internal sealed record ScanResult(List<DrivePlan> Drives, Issues Issues);
-internal sealed record CleanupResult(List<(string Path, Counts Removed)> Drives, Issues Issues);
+internal sealed record CleanupResult(List<(string Path, Counts Removed)> Drives, Issues Issues)
+{
+    public CleanupDetails? Details { get; init; }
+}
+
+internal readonly record struct RemovedItem(string Path, bool IsDirectory, long Bytes);
+
+internal sealed class CleanupDetails
+{
+    public List<RemovedItem> Items { get; } = [];
+    public long? EstimatedFreedBytes { get; private set; } = 0;
+
+    public void Add(string path, Metadata metadata, long? freedBytes)
+    {
+        Items.Add(new(path, metadata.IsDirectory, metadata.Length));
+        EstimatedFreedBytes += freedBytes;
+    }
+}
 
 internal static class Cleaner
 {
@@ -202,7 +219,11 @@ internal static class Cleaner
         return (total.Counts, removable.Counts);
     }
 
-    public static CleanupResult Clean(ScanResult scan)
+    public static CleanupResult Clean(ScanResult scan) => CleanCore(scan, details: null);
+
+    public static CleanupResult CleanWithDetails(ScanResult scan) => CleanCore(scan, new());
+
+    private static CleanupResult CleanCore(ScanResult scan, CleanupDetails? details)
     {
         Issues issues = new();
         List<(string Path, Counts Removed)> drives = [];
@@ -213,7 +234,7 @@ internal static class Cleaner
             {
                 plan.Location.EnsureAvailable?.Invoke();
                 using DirectoryChain chain = new(plan.Location, plan.Anchors);
-                CleanTree(plan, chain.Last, removed, issues);
+                CleanTree(plan, chain.Last, removed, issues, details);
             }
             catch (Exception error) when (IsFileError(error))
             {
@@ -223,10 +244,10 @@ internal static class Cleaner
             drives.Add((plan.Path, removed.Counts));
         }
 
-        return new(drives, issues);
+        return new(drives, issues) { Details = details };
     }
 
-    private static void CleanTree(DrivePlan plan, SafeFileHandle trash, Tally removed, Issues issues)
+    private static void CleanTree(DrivePlan plan, SafeFileHandle trash, Tally removed, Issues issues, CleanupDetails? details)
     {
         Stack<CleanupFrame> pending = new();
         pending.Push(new(plan.Root, trash, plan.Path, RemoveDirectory: false));
@@ -241,7 +262,7 @@ internal static class Cleaner
                     if (frame.RemoveDirectory)
                     {
                         plan.Location.EnsureAvailable?.Invoke();
-                        Remove(pending.Peek().Handle, frame.Entry, frame.Path, removed, issues);
+                        Remove(pending.Peek().Handle, frame.Entry, frame.Path, removed, issues, details);
                     }
 
                     continue;
@@ -252,7 +273,7 @@ internal static class Cleaner
                 if (entry.Children is null)
                 {
                     plan.Location.EnsureAvailable?.Invoke();
-                    Remove(frame.Handle, entry, path, removed, issues,
+                    Remove(frame.Handle, entry, path, removed, issues, details,
                         requireSingleLink: plan.Location.DirectFileFilter is not null);
                 }
                 else if (entry.CanRemove || entry.Children.Count > 0)
@@ -286,7 +307,7 @@ internal static class Cleaner
     }
 
     private static void Remove(SafeFileHandle parent, Entry entry, string path, Tally removed, Issues issues,
-        bool requireSingleLink = false)
+        CleanupDetails? details, bool requireSingleLink = false)
     {
         try
         {
@@ -294,8 +315,11 @@ internal static class Cleaner
             Metadata current = Verify(handle, entry.Metadata);
             if (requireSingleLink && current.LinkCount != 1)
                 throw new IOException("Element ma dowiązanie twarde. Pominięto go.");
+            long? freedBytes = details?.EstimatedFreedBytes is not null && !current.IsDirectory && current.LinkCount == 1
+                ? TryReadAllocatedBytes(handle, current.Attributes) : 0;
             Delete(handle);
             removed.Add(entry.Metadata);
+            details?.Add(path, current, freedBytes);
         }
         catch (Exception error) when (IsFileError(error))
         {

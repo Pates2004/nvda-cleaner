@@ -88,6 +88,20 @@ internal static partial class ApplicationCaches
                 yield return location;
         }
 
+        if (selected.Contains("chromeShaders"))
+        {
+            foreach (CleanupLocation location in ChromiumShaders(Path.Combine(appData, "Google", "Chrome", "User Data"),
+                         WhenClosed("Google Chrome", processRunning, "chrome")))
+                yield return location;
+        }
+
+        if (selected.Contains("edgeShaders"))
+        {
+            foreach (CleanupLocation location in ChromiumShaders(Path.Combine(appData, "Microsoft", "Edge", "User Data"),
+                         WhenClosed("Microsoft Edge", processRunning, "msedge")))
+                yield return location;
+        }
+
         if (selected.Contains("steam"))
         {
             foreach (var location in Chromium(Path.Combine(appData, "Steam", "htmlcache"),
@@ -154,6 +168,19 @@ internal static partial class ApplicationCaches
         yield return CleanupTargets.Cache(profile, ["Cache", "Cache_Data"], guard);
         yield return CleanupTargets.Cache(profile, ["Code Cache"], guard);
         yield return CleanupTargets.Cache(profile, ["GPUCache"], guard);
+    }
+
+    private static IEnumerable<CleanupLocation> ChromiumShaders(string userData, Action guard)
+    {
+        yield return CleanupTargets.Cache(userData, ["ShaderCache"], guard);
+        yield return CleanupTargets.Cache(userData, ["GrShaderCache"], guard);
+        yield return CleanupTargets.Cache(userData, ["GraphiteDawnCache"], guard);
+
+        foreach (string profile in DirectoryNames(userData).Where(name => ChromiumProfile().IsMatch(name)))
+        {
+            yield return CleanupTargets.Cache(userData, [profile, "DawnGraphiteCache"], guard);
+            yield return CleanupTargets.Cache(userData, [profile, "DawnWebGPUCache"], guard);
+        }
     }
 
     private static string[] DirectoryNames(string parent)

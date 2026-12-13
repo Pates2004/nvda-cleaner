@@ -21,26 +21,29 @@ internal sealed class MainForm : Form
     private readonly Button closeButton = new() { AutoSize = true, Text = "&Zamknij", TabIndex = 3 };
     private readonly Func<CleanupSelection, IEnumerable<CleanupLocation>> resolveLocations;
     private readonly string? preferencesPath;
+    private readonly Func<string> reportDirectory;
     private CleanupSelection selectedTargets;
     private ScanResult? currentScan;
     private string? settingsError;
     private bool cleaning;
 
-    public MainForm() : this(CleanupTargets.Resolve, CleanupPreferences.FilePath)
+    public MainForm() : this(CleanupTargets.Resolve, CleanupPreferences.FilePath, CleanupReport.DocumentsPath)
     {
     }
 
-    internal MainForm(Func<IEnumerable<string>> readyDrives, string preferencesPath)
+    internal MainForm(Func<IEnumerable<string>> readyDrives, string preferencesPath, Func<string> reportDirectory)
         : this(selected => selected.Targets.Contains("trash")
             || CleanupTargets.FactoryOptions().Any(option => option.Categories.Contains("trash") && selected.Targets.Contains(option.Id))
-            ? CleanupTargets.TrashOnDrives(readyDrives()) : [], preferencesPath)
+            ? CleanupTargets.TrashOnDrives(readyDrives()) : [], preferencesPath, reportDirectory)
     {
     }
 
-    internal MainForm(Func<CleanupSelection, IEnumerable<CleanupLocation>> resolveLocations, string? preferencesPath)
+    internal MainForm(Func<CleanupSelection, IEnumerable<CleanupLocation>> resolveLocations, string? preferencesPath,
+        Func<string> reportDirectory)
     {
         this.resolveLocations = resolveLocations;
         this.preferencesPath = preferencesPath;
+        this.reportDirectory = reportDirectory;
         try
         {
             selectedTargets = preferencesPath is null ? CleanupPreferences.Defaults() : CleanupPreferences.Load(preferencesPath);
@@ -96,7 +99,7 @@ internal sealed class MainForm : Form
             e.Cancel = true;
     }
 
-    private async Task Scan(CleanupResult? cleanup = null)
+    private async Task Scan(CleanupResult? cleanup = null, string? reportStatus = null)
     {
         currentScan = null;
         SetBusy(true);
@@ -108,6 +111,11 @@ internal sealed class MainForm : Form
             {
                 string text = ReportText.Create(currentScan, cleanup);
                 string totals = ReportText.Summary(currentScan, cleanup);
+                if (reportStatus is not null)
+                {
+                    text += Environment.NewLine + Environment.NewLine + reportStatus;
+                    totals += Environment.NewLine + reportStatus;
+                }
                 ShowReport(settingsError is null ? totals : settingsError + Environment.NewLine + totals, text);
                 Announce(summary.Text);
             }
@@ -118,6 +126,8 @@ internal sealed class MainForm : Form
             {
                 string result = cleanup is null ? "" : ReportText.Cleanup(cleanup) + Environment.NewLine;
                 string message = $"Sprawdzanie nie powiodło się. {error.Message}";
+                if (reportStatus is not null)
+                    message += Environment.NewLine + reportStatus;
                 ShowReport(message, result);
                 Announce(message);
             }
@@ -146,24 +156,67 @@ internal sealed class MainForm : Form
         cleaning = true;
         SetBusy(true);
         ShowReport("Usuwanie zawartości katalogów…");
-        CleanupResult cleanup;
         try
         {
-            cleanup = await Task.Run(() => Cleaner.Clean(scan));
+            CleanupReporting options = selectedTargets.Reporting;
+            CleanupResult cleanup = await Clean(scan, options.IsEnabled);
+            string? reportStatus = !IsDisposed && options.IsEnabled
+                ? await FinishReporting(cleanup, scan.Issues, options) : null;
+            if (!IsDisposed)
+                await Scan(cleanup, reportStatus);
+        }
+        finally
+        {
+            cleaning = false;
+            if (!IsDisposed)
+                SetBusy(false);
+        }
+    }
+
+    private static async Task<CleanupResult> Clean(ScanResult scan, bool includeDetails)
+    {
+        try
+        {
+            return await Task.Run(() => includeDetails ? Cleaner.CleanWithDetails(scan) : Cleaner.Clean(scan));
         }
         catch (Exception error)
         {
             Issues issues = new();
             issues.Add("Czyszczenie przerwane", error);
-            cleanup = new([], issues);
+            return new([], issues);
         }
-        finally
+    }
+
+    private async Task<string?> FinishReporting(CleanupResult cleanup, Issues scanIssues, CleanupReporting options)
+    {
+        string message = ReportText.CleanupAnnouncement(cleanup, scanIssues);
+        ShowReport(message, ReportText.Cleanup(cleanup, scanIssues));
+        CleanupReport result = new(cleanup, scanIssues, reportDirectory(), DateTimeOffset.Now);
+        if (options.AutoSave)
+            await result.SaveAsync();
+
+        if (options.ShowSummary && !IsDisposed)
         {
-            cleaning = false;
+            TaskDialogButton ok = TaskDialogButton.OK;
+            TaskDialogButton save = new("Zapisz &raport", enabled: result.SavedPath is null);
+            TaskDialogPage summaryPage = new()
+            {
+                Caption = "Podsumowanie czyszczenia",
+                Text = result.Status is null ? message : message + Environment.NewLine + Environment.NewLine + result.Status,
+                Icon = TaskDialogIcon.Information,
+                AllowCancel = true,
+                DefaultButton = ok,
+                Buttons = { ok, save }
+            };
+            if (TaskDialog.ShowDialog(this, summaryPage) == save)
+                await result.SaveAsync();
         }
 
-        if (!IsDisposed)
-            await Scan(cleanup);
+        if (options.AskToSave && !IsDisposed && result.SavedPath is null
+            && MessageBox.Show(this, "Czy zapisać raport z czyszczenia w Dokumentach?", "Zapis raportu",
+                MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes)
+            await result.SaveAsync();
+        return result.Status;
     }
 
     private void SetBusy(bool busy)

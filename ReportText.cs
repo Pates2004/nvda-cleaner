@@ -94,14 +94,17 @@ internal static class ReportText
             return NothingToRemove;
         string files = Quantity(removed.Files, "plik", "pliki", "plików");
         string folders = Quantity(removed.Folders, "folder", "foldery", "folderów");
-        string size = removed.Bytes < 1024
-            ? Quantity(removed.Bytes, "bajt", "bajty", "bajtów")
-            : Size(removed.Bytes, includeExactBytes: false);
-        string result = $"Wyczyszczono {files} i {folders}. Rozmiar usuniętych plików to {size}.";
+        string space = cleanup.Details?.EstimatedFreedBytes is long allocated
+            ? $"Szacunkowo odzyskano {SpokenSize(allocated)} miejsca na dysku."
+            : $"Rozmiar usuniętych plików to {SpokenSize(removed.Bytes)}.";
+        string result = $"Wyczyszczono {files} i {folders}. {space}";
         return cleanup.Issues.Count + scanIssues.Count == 0
             ? result
             : result + " Czyszczenie zakończone z uwagami.";
     }
+
+    private static string SpokenSize(long bytes) => bytes < 1024
+        ? Quantity(bytes, "bajt", "bajty", "bajtów") : Size(bytes, includeExactBytes: false);
 
     private static Counts Removed(CleanupResult cleanup) =>
         cleanup.Drives.Aggregate(new Counts(), (sum, drive) => sum + drive.Removed);

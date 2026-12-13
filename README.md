@@ -33,6 +33,18 @@ W oknach dodawania własnego folderu i wyjątku możesz opcjonalnie wpisać **Op
 
 Czyszczenie usuwa dane trwale. Silnik pomija brakujące lokalizacje oraz dowiązania i inne punkty ponownej analizy. Jeśli plan jest pusty, wyświetla „Brak rzeczy do usunięcia”. Podsumowanie podaje łączne liczby i rozmiar, a pole szczegółów zawiera rozbicie na lokalizacje i uwagi.
 
+## Podsumowanie i pliki raportów w aplikacji Windows
+
+W **Ustawieniach** możesz włączyć trzy opcje, które domyślnie są odznaczone.
+
+- **Pokaż podsumowanie po czyszczeniu** otwiera okno z liczbą usuniętych plików i folderów oraz szacunkową ilością odzyskanego miejsca na dysku. Okno ma przyciski **OK** i **Zapisz raport**.
+- **Zapisuj raport automatycznie** tworzy plik w folderze Dokumenty po zakończeniu czyszczenia.
+- **Pytaj o zapisanie raportu po czyszczeniu** wyświetla pytanie, jeśli raport z tego czyszczenia jeszcze nie został zapisany.
+
+Raport, np. `cleanupreport-2026-12-13_16-20-05.txt`, zawiera podsumowanie, listę trwale usuniętych plików i folderów oraz uwagi z operacji.
+
+Na obu listach czyszczenia dostępne są też osobne ścieżki cache shaderów Chrome i Edge, w tym cache Dawn z profili przeglądarek. Są domyślnie odznaczone i czyszczone po zamknięciu odpowiedniej przeglądarki.
+
 ## Kompilacja ze źródeł
 
 Użyj Windows x64 i .NET SDK 10. Do spakowania dodatku potrzebny jest również Python 3. Uruchom w PowerShellu z katalogu repozytorium.

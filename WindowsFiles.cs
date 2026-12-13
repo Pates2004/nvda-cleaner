@@ -22,7 +22,9 @@ internal static unsafe partial class WindowsFiles
 
     private enum FileInfoClass
     {
+        Standard = 1,
         Disposition = 4,
+        Compression = 8,
         FullDirectory = 14,
         FullDirectoryRestart = 15,
         Id = 18,
@@ -130,6 +132,20 @@ internal static unsafe partial class WindowsFiles
         return new Metadata(key, info.Attributes, (long)Combine(info.LengthHigh, info.LengthLow),
             (long)Combine(info.CreatedHigh, info.CreatedLow), (long)Combine(info.WriteHigh, info.WriteLow),
             info.LinkCount);
+    }
+
+    internal static long? TryReadAllocatedBytes(SafeFileHandle handle, FileAttributes attributes)
+    {
+        if ((attributes & (FileAttributes.SparseFile | FileAttributes.Compressed)) != 0)
+        {
+            long* compression = stackalloc long[2];
+            return GetFileInformationByHandleEx(handle, FileInfoClass.Compression, compression, 16) != 0
+                && compression[0] >= 0 ? compression[0] : null;
+        }
+
+        long* standard = stackalloc long[3];
+        return GetFileInformationByHandleEx(handle, FileInfoClass.Standard, standard, 24) != 0
+            && standard[0] >= 0 ? standard[0] : null;
     }
 
     internal static List<(string Name, bool Directory)> ReadDirectory(SafeFileHandle directory)

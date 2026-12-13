@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -10,11 +11,18 @@ internal sealed record CleanupTarget(string Id, string Label)
     public bool Default { get; init; }
 }
 internal sealed record CleanupAgeOption(int Days, string Label);
+internal sealed record CleanupReporting(bool ShowSummary = false, bool AutoSave = false, bool AskToSave = false)
+{
+    [JsonIgnore]
+    public bool IsEnabled => ShowSummary || AutoSave || AskToSave;
+}
+
 internal sealed record CleanupSelection(IReadOnlySet<string> Targets, int MinimumAgeDays)
 {
     public IReadOnlyList<CustomFolder> CustomFolders { get; init; } = [];
     public IReadOnlySet<string> HiddenTargets { get; init; } = new HashSet<string>(StringComparer.Ordinal);
     public IReadOnlyList<ExcludedPath> Exclusions { get; init; } = [];
+    public CleanupReporting Reporting { get; init; } = new();
 }
 
 internal sealed record CleanupLocation(
