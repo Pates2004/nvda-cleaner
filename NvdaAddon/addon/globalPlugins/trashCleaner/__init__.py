@@ -34,6 +34,35 @@ ENGINE = ADDON_DIR / "engine" / "TrashCleaner.Engine.exe"
 SCHEDULE_PATH = ADDON_DIR / STATE_FILE
 
 
+class CleanupCheckListBox(nvdaControls.CustomCheckListBox):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.Bind(wx.EVT_LEFT_DOWN, self._on_row_click)
+
+    def _on_row_click(self, event):
+        index = self.HitTest(event.GetPosition())
+        if index == wx.NOT_FOUND:
+            event.Skip()
+            return
+
+        self.SetFocus()
+        if not self.HasFocus():
+            return
+
+        if self.GetSelection() != index:
+            self.SetSelection(index)
+            self._send_row_event(wx.EVT_LISTBOX, index)
+        self.Check(index, not self.IsChecked(index))
+        self._send_row_event(wx.EVT_CHECKLISTBOX, index)
+
+    def _send_row_event(self, binder, index):
+        event = wx.CommandEvent(binder.typeId, self.GetId())
+        event.SetEventObject(self)
+        event.SetInt(index)
+        event.SetString(self.GetString(index))
+        self.GetEventHandler().ProcessEvent(event)
+
+
 class TrashCleanerSettings(settingsDialogs.SettingsPanel):
     title = TITLE
     plugin = None
@@ -126,7 +155,7 @@ class TrashCleanerSettings(settingsDialogs.SettingsPanel):
 
     def add_target_controls(self, helper, label, scope, selection):
         target_list = helper.addLabeledControl(
-            label, nvdaControls.CustomCheckListBox, choices=[label for _, label in self.options],
+            label, CleanupCheckListBox, choices=[label for _, label in self.options],
             size=self.FromDIP(wx.Size(-1, 105)), style=wx.LB_HSCROLL,
         )
         self.unavailable[target_list] = tuple(key for key in selection.targets
@@ -151,9 +180,10 @@ class TrashCleanerSettings(settingsDialogs.SettingsPanel):
         age.SetSelection(next(index for index, (days, _) in enumerate(AGES) if days == selection.age_days))
         return target_list, age
 
-    @staticmethod
-    def set_all_targets(target_list, selected: bool, scope: str):
+    def set_all_targets(self, target_list, selected: bool, scope: str):
         target_list.CheckedItems = list(range(target_list.GetCount())) if selected else []
+        if not selected:
+            self.unavailable[target_list] = ()
         action = tr("Zaznaczono") if selected else tr("Odznaczono")
         ui.message(tr("{0} wszystkie miejsca czyszczenia {1}.").format(action, scope))
 
@@ -537,10 +567,10 @@ class InteractiveCleanupDialog(wx.Dialog):
         summary.Wrap(self.FromDIP(550))
         layout.addItem(summary)
         self.locations = layout.addLabeledControl(
-            tr("&Miejsca do usunięcia"), wx.CheckListBox, choices=[item["Label"] for item in self.rows],
+            tr("&Miejsca do usunięcia"), CleanupCheckListBox, choices=[item["Label"] for item in self.rows],
             size=self.FromDIP(wx.Size(660, 240)), style=wx.LB_HSCROLL,
         )
-        self.locations.Bind(wx.EVT_CHECKLISTBOX, lambda event: self._update_actions())
+        self.locations.Bind(wx.EVT_CHECKLISTBOX, self._on_locations_checked)
 
         buttons = wx.BoxSizer(wx.HORIZONTAL)
         select = wx.Button(self, label=tr("&Zaznacz wszystkie"))
@@ -575,6 +605,10 @@ class InteractiveCleanupDialog(wx.Dialog):
 
     def _update_actions(self):
         self.remove.Enable(bool(self.locations.GetCheckedItems()))
+
+    def _on_locations_checked(self, event):
+        self._update_actions()
+        event.Skip()
 
     def selected_locations(self):
         return tuple(self.rows[index]["Index"] for index in self.locations.GetCheckedItems())

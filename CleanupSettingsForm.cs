@@ -332,6 +332,8 @@ internal sealed class CleanupSettingsForm : Form
     {
         for (int index = 0; index < targets.Items.Count; index++)
             targets.SetItemChecked(index, selected);
+        if (!selected)
+            unavailable.Clear();
         Announce(selected ? "Zaznaczono wszystkie miejsca czyszczenia." : "Odznaczono wszystkie miejsca czyszczenia.");
     }
 
