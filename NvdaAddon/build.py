@@ -3,6 +3,7 @@ from pathlib import Path
 import subprocess
 import sys
 from tempfile import NamedTemporaryFile
+from xml.etree import ElementTree
 from zipfile import ZIP_DEFLATED, ZipFile
 
 
@@ -25,6 +26,9 @@ def build(workspace: Path) -> Path:
     manifest = configparser.ConfigParser(interpolation=None)
     manifest.read_string("[addon]\n" + (source / "manifest.ini").read_text(encoding="utf-8"))
     version = manifest["addon"]["version"].strip('"')
+    props = ElementTree.parse(ADDON_PROJECT.parent / "Directory.Build.props")
+    if version != props.findtext("PropertyGroup/Version"):
+        raise ValueError("The engine and NVDA manifest versions must match")
     engine_output = workspace / "Engine"
     subprocess.run([
         "dotnet", "build", str(ADDON_PROJECT / "Engine" / "TrashCleaner.Engine.csproj"),

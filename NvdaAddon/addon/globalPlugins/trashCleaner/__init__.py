@@ -1,14 +1,20 @@
 from dataclasses import replace
 import math
+import os
+import subprocess
+from threading import Thread
 from pathlib import Path
 import time
 from uuid import uuid4
+from zipfile import ZipFile
+
+from configobj import ConfigObj
 
 import core
 import globalPluginHandler
 import globalVars
 import gui
-from gui import guiHelper, nvdaControls, settingsDialogs
+from gui import addonGui, guiHelper, nvdaControls, settingsDialogs
 from logHandler import log
 from scriptHandler import script
 import ui
@@ -72,9 +78,11 @@ class TrashCleanerSettings(settingsDialogs.SettingsPanel):
         self.show_summary = wx.CheckBox(self, label="Pokaż po&dsumowanie po czyszczeniu")
         self.auto_save_report = wx.CheckBox(self, label="Zapisuj raport auto&matycznie")
         self.ask_to_save_report = wx.CheckBox(self, label="Pyta&j o zapisanie raportu po czyszczeniu")
+        self.log_errors = wx.CheckBox(self, label="Zapisuj &dziennik błędów w Dokumentach")
         for control, checked in ((self.show_summary, reporting.show_summary),
                                  (self.auto_save_report, reporting.auto_save),
-                                 (self.ask_to_save_report, reporting.ask_to_save)):
+                                 (self.ask_to_save_report, reporting.ask_to_save),
+                                 (self.log_errors, reporting.log_errors)):
             control.SetValue(checked)
             helper.addItem(control)
         self.update_actions()
@@ -231,7 +239,7 @@ class TrashCleanerSettings(settingsDialogs.SettingsPanel):
                 self.read_selection(self.manual_controls), self.read_selection(self.automatic_controls),
                 tuple(self.custom), tuple(sorted(self.hidden)), self.exclusions,
                 Reporting(self.show_summary.GetValue(), self.auto_save_report.GetValue(),
-                          self.ask_to_save_report.GetValue()),
+                          self.ask_to_save_report.GetValue(), self.log_errors.GetValue()),
             )
         except OSError:
             log.exception("Trash cleaner could not save the schedule")
@@ -526,6 +534,10 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
         self._operation = None
         self._dialog = None
         self._error_reported = False
+        self._last_notes = ""
+        self._updating = False
+        self._update_installed = False
+        self._menu_item = None
         self.schedule = Schedule(NEVER, manual=Selection(()), automatic=Selection(()))
         if not self._active:
             return
@@ -539,6 +551,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
         TrashCleanerSettings.plugin = self
         settingsDialogs.NVDASettingsDialog.categoryClasses.append(TrashCleanerSettings)
         core.postNvdaStartup.register(self._on_startup)
+        wx.CallAfter(self._add_tools_menu)
         wx.CallAfter(self._arm)
 
     def terminate(self):
@@ -548,11 +561,148 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
             settingsDialogs.NVDASettingsDialog.categoryClasses.remove(TrashCleanerSettings)
             TrashCleanerSettings.plugin = None
             self._stop_timer()
+            if self._menu_item is not None:
+                gui.mainFrame.sysTrayIcon.toolsMenu.Destroy(self._menu_item)
+                self._menu_item = None
             if self._operation is not None:
                 self._operation.stop()
             if self._dialog and self._dialog.IsModal():
                 self._dialog.EndModal(wx.ID_CANCEL)
         super().terminate()
+
+    def _add_tools_menu(self):
+        if not self._active:
+            return
+        menu = wx.Menu()
+        for label, action in (
+            ("&Ostatnie uwagi", self._show_notes),
+            ("Otwórz &dziennik czyszczenia", self._open_error_log),
+            ("&Sprawdź aktualizacje…", self._check_update),
+        ):
+            item = menu.Append(wx.ID_ANY, label)
+            menu.Bind(wx.EVT_MENU, lambda event, handler=action: wx.CallAfter(handler), item)
+        self._menu_item = gui.mainFrame.sysTrayIcon.toolsMenu.AppendSubMenu(menu, TITLE)
+
+    def _show_notes(self):
+        if not self._active:
+            return
+        if self._last_notes:
+            ui.browseableMessage(self._last_notes, title="Ostatnie uwagi z czyszczenia")
+        else:
+            ui.message("Brak uwag z ostatniego czyszczenia w tej sesji.")
+
+    def _open_error_log(self):
+        if not self._active:
+            return
+        try:
+            path = Path(request_engine(ENGINE, "--log-path")["Path"])
+            if not path.is_file():
+                ui.message("W Dokumentach nie ma jeszcze dziennika czyszczenia.")
+                return
+            subprocess.Popen([str(Path(os.environ["SystemRoot"]) / "System32" / "notepad.exe"), str(path)])
+        except (OSError, ValueError):
+            log.exception("Trash cleaner could not open its issue log")
+            ui.message("Nie udało się otworzyć dziennika czyszczenia.")
+
+    def _run_update_request(self, argument, callback, data=None, timeout=20):
+        def run():
+            try:
+                result = request_engine(ENGINE, argument, data, timeout=timeout)
+            except (OSError, ValueError) as error:
+                wx.CallAfter(callback, None, error)
+            else:
+                wx.CallAfter(callback, result, None)
+        Thread(target=run, name="TrashCleanerUpdate", daemon=True).start()
+
+    def _check_update(self):
+        if not self._active:
+            return
+        if self._update_installed:
+            ui.message("Aktualizacja jest zainstalowana. Uruchom ponownie NVDA.")
+            return
+        if self._operation is not None or self._updating:
+            ui.message("Trash cleaner jest w trakcie pracy.")
+            return
+        self._updating = True
+        self._stop_timer()
+        ui.message("Sprawdzanie aktualizacji Trash cleaner.")
+        self._run_update_request("--check-addon-update", self._on_update_checked)
+
+    def _update_message(self, message, style=wx.OK | wx.ICON_INFORMATION):
+        frame = gui.mainFrame
+        frame.prePopup()
+        try:
+            return gui.messageBox(message, "Aktualizacja Trash cleaner", style, frame)
+        finally:
+            frame.postPopup()
+
+    def _finish_update(self, error=None):
+        self._updating = False
+        if self._active:
+            if error is not None:
+                self._update_message(f"Nie udało się dokończyć aktualizacji. {error}", wx.OK | wx.ICON_ERROR)
+            self._arm()
+
+    def _on_update_checked(self, result, error):
+        if not self._active:
+            return
+        if error is not None:
+            self._finish_update(error)
+            return
+        package = result["Package"]
+        if package is None:
+            self._update_message(f"Masz aktualną wersję {result['Current']}.")
+            self._finish_update()
+            return
+        version = package["Version"]
+        answer = self._update_message(
+            f"Dostępna jest wersja {version}. Obecna wersja to {result['Current']}. Czy pobrać aktualizację?",
+            wx.YES_NO | wx.NO_DEFAULT | wx.ICON_QUESTION,
+        )
+        if answer != wx.YES or not self._active:
+            self._finish_update()
+            return
+        ui.message(f"Pobieranie aktualizacji {version}.")
+        self._run_update_request("--download-addon-update",
+                                 lambda downloaded, failure: self._on_update_downloaded(version, downloaded, failure),
+                                 [version, package["Digest"]], timeout=65)
+
+    def _on_update_downloaded(self, version, result, error):
+        if error is not None:
+            self._finish_update(error)
+            return
+        try:
+            if self._active:
+                path = result["Path"]
+                with ZipFile(path) as package:
+                    if package.getinfo("manifest.ini").file_size > 65536:
+                        raise ValueError("Manifest dodatku jest za duży.")
+                    manifest = ConfigObj(package.read("manifest.ini").decode("utf-8-sig").splitlines())
+                if manifest.get("name") != "trashCleaner" or manifest.get("version") != version:
+                    raise ValueError("Nazwa lub wersja dodatku różni się od wydania na GitHubie.")
+
+                frame = gui.mainFrame
+                frame.prePopup()
+                try:
+                    self._update_installed = addonGui.installAddon(frame, path)
+                finally:
+                    frame.postPopup()
+        except Exception as failure:
+            error = failure
+        finally:
+            self._run_update_request("--archive-addon-update",
+                                     lambda archived, failure: self._on_update_archived(error, failure),
+                                     [version, result["Token"]])
+
+    def _on_update_archived(self, install_error, archive_error):
+        if archive_error is not None and self._active:
+            self._update_message(f"Nie udało się przenieść paczki do Trash. {archive_error}", wx.OK | wx.ICON_WARNING)
+        self._finish_update(install_error)
+        if self._active and self._update_installed and self._update_message(
+            "Aktualizacja została zainstalowana. Czy teraz uruchomić ponownie NVDA?",
+            wx.YES_NO | wx.NO_DEFAULT | wx.ICON_QUESTION,
+        ) == wx.YES:
+            core.restart()
 
     def save_settings(self, key: str, manual: Selection, automatic: Selection,
                       custom: tuple[CustomFolder, ...] = (), hidden: tuple[str, ...] = (),
@@ -590,7 +740,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 
     def _arm(self) -> None:
         self._stop_timer()
-        if not self._active or self._operation is not None or not self.schedule.automatic.targets:
+        if not self._active or self._updating or self._operation is not None or not self.schedule.automatic.targets:
             return
         if self._startup_pending:
             delay = 1
@@ -603,7 +753,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 
     def _on_timer(self) -> None:
         self._timer = None
-        if not self._active or self._operation is not None or not self.schedule.automatic.targets:
+        if not self._active or self._updating or self._operation is not None or not self.schedule.automatic.targets:
             return
         now = time.time()
         if self._startup_pending:
@@ -645,7 +795,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
     def _start(self, mode: str) -> None:
         if not self._active:
             return
-        if self._operation is not None:
+        if self._operation is not None or self._updating:
             if mode != "automatic":
                 ui.message("Trash cleaner jest w trakcie pracy.")
             return
@@ -729,14 +879,19 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
             self._error_reported = True
         elif result is not None:
             self._error_reported = False
+            self._last_notes = result["Notes"]
             messages = []
+            if result["Issues"]:
+                log.warning("Trash cleaner %s cleanup:\n%s", operation.mode, self._last_notes)
             if operation.mode in ("automatic", "quick"):
                 if not operation.presented_result:
                     messages.append(result["Summary"])
-                if result["Issues"]:
-                    log.warning("Trash cleaner %s cleanup: %s", operation.mode, result["Text"])
             elif not operation.presented_result:
                 messages.append(" ".join(line for line in result["Speech"].splitlines() if line))
+            if self._last_notes:
+                messages.append("Szczegóły są w menu Narzędzia, Trash cleaner, Ostatnie uwagi.")
+                if result["NotesStatus"]:
+                    messages.append(result["NotesStatus"])
             if result["ReportStatus"]:
                 messages.append(result["ReportStatus"])
             if messages:

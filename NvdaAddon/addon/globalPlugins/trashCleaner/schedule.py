@@ -173,6 +173,7 @@ class Reporting:
     show_summary: bool = False
     auto_save: bool = False
     ask_to_save: bool = False
+    log_errors: bool = True
 
     @property
     def enabled(self) -> bool:
@@ -183,12 +184,14 @@ class Reporting:
         if not isinstance(data, dict):
             raise ValueError("Invalid report settings")
         options = [data.get(key, False) for key in ("showSummary", "autoSave", "askToSave")]
+        options.append(data.get("logErrors", True))
         if any(type(value) is not bool for value in options):
             raise ValueError("Invalid report option")
         return cls(*options)
 
     def to_json(self) -> dict:
-        return {"showSummary": self.show_summary, "autoSave": self.auto_save, "askToSave": self.ask_to_save}
+        return {"showSummary": self.show_summary, "autoSave": self.auto_save, "askToSave": self.ask_to_save,
+                "logErrors": self.log_errors}
 
 
 @dataclass(frozen=True)

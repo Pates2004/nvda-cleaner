@@ -94,6 +94,7 @@ internal sealed class CleanupSettingsForm : Form
     private readonly Button removeAll = new() { Text = "Usuń w&szystkie", AutoSize = true };
     private readonly CheckBox showSummary = new() { Text = "Pokaż po&dsumowanie po czyszczeniu", AutoSize = true };
     private readonly CheckBox autoSaveReport = new() { Text = "Zapisuj raport auto&matycznie", AutoSize = true };
+    private readonly CheckBox logErrors = new() { Text = "Zapisuj &dziennik błędów w Dokumentach", AutoSize = true };
     private readonly CheckBox askToSaveReport = new() { Text = "Pyta&j o zapisanie raportu po czyszczeniu", AutoSize = true };
     private readonly ComboBox age = new()
     {
@@ -108,7 +109,7 @@ internal sealed class CleanupSettingsForm : Form
             CustomFolders = custom.ToArray(),
             HiddenTargets = new HashSet<string>(hidden, StringComparer.Ordinal),
             Exclusions = exclusions,
-            Reporting = new(showSummary.Checked, autoSaveReport.Checked, askToSaveReport.Checked)
+            Reporting = new(showSummary.Checked, autoSaveReport.Checked, askToSaveReport.Checked, logErrors.Checked)
         };
 
     public CleanupSettingsForm(CleanupSelection selected)
@@ -170,7 +171,8 @@ internal sealed class CleanupSettingsForm : Form
         showSummary.Checked = selected.Reporting.ShowSummary;
         autoSaveReport.Checked = selected.Reporting.AutoSave;
         askToSaveReport.Checked = selected.Reporting.AskToSave;
-        layout.Controls.AddRange([showSummary, autoSaveReport, askToSaveReport]);
+        logErrors.Checked = selected.Reporting.LogErrors;
+        layout.Controls.AddRange([showSummary, autoSaveReport, askToSaveReport, logErrors]);
 
         Button selectAll = new() { Text = "&Zaznacz wszystkie", AutoSize = true };
         Button clearAll = new() { Text = "Od&znacz wszystkie", AutoSize = true };

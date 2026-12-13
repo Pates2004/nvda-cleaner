@@ -19,6 +19,12 @@ Obie paczki są w [wydaniach GitHub](https://github.com/Pates2004/trash-cleaner/
 - **Aplikacja Windows.** Rozpakuj `trash-cleaner-windows-x64.zip` i uruchom `Trash cleaner.exe`. Zachowaj wszystkie rozpakowane pliki w jednym folderze.
 - **Dodatek NVDA.** Otwórz `trashCleaner-<wersja>.nvda-addon`, potwierdź instalację i uruchom ponownie NVDA. Ustawienia znajdziesz w kategorii **Trash cleaner**. Skróty możesz zmienić w **Zdarzeniach wejścia**. Obsługę kalendarza i raportu opisuje [pomoc dodatku](NvdaAddon/addon/doc/pl/readme.html).
 
+## Aktualizacje
+
+W aplikacji wybierz **Narzędzia → Sprawdź aktualizacje…**. W NVDA wybierz **Narzędzia → Trash cleaner → Sprawdź aktualizacje…**. Obie wersje sprawdzają najnowsze stabilne wydanie na GitHubie. Pobranie wymaga potwierdzenia, a przed instalacją program sprawdza rozmiar i sumę SHA-256 paczki. Aplikacja uruchamia się ponownie po podmianie plików. Dodatek korzysta z instalatora NVDA i pyta o ponowne uruchomienie czytnika.
+
+Zużyte paczki i pliki robocze trafiają do podfolderu `work\Trash\Trash\Aktualizacje` na dysku D, jeśli jest tam `work\Trash`. W przeciwnym razie używany jest dysk systemowy.
+
 ## Miejsca i reguły czyszczenia
 
 - **`C:\work\Trash` i `D:\work\Trash`.** Są osobnymi pozycjami i domyślnie są odznaczone. Czyszczą zawartość bezpośrednich podfolderów. Przykładowo usuwają `D:\work\Trash\mama\stary.txt`, zachowując `D:\work\Trash\mama` oraz pliki leżące bezpośrednio w `D:\work\Trash`. Katalog na innym dysku możesz dodać jako własny.
@@ -44,6 +50,8 @@ W **Ustawieniach** aplikacji Windows i dodatku NVDA możesz włączyć trzy opcj
 Raport, np. `cleanupreport-2026-12-13_16-20-05.txt`, zawiera podsumowanie, listę trwale usuniętych plików i folderów oraz uwagi z operacji.
 
 W NVDA te opcje dotyczą czyszczenia z obu skrótów i zaplanowanych cykli. Gdy okno wyniku jest wyłączone, NVDA dalej odczytuje wyniki oraz informuje o zapisie raportu.
+
+Pod **Narzędzia → Ostatnie uwagi** w aplikacji i **Narzędzia → Trash cleaner → Ostatnie uwagi** w NVDA możesz odczytać szczegóły ostatniego czyszczenia w bieżącej sesji. Opcja **Zapisuj dziennik błędów w Dokumentach** jest domyślnie zaznaczona. Jeżeli wystąpią uwagi, oba programy dopisują szczegóły do pliku `Trashcleanererror.log`. Pozycja **Otwórz dziennik czyszczenia** otwiera plik w Notatniku.
 
 Na listach czyszczenia dostępne są osobne ścieżki cache shaderów Chrome i Edge, w tym cache Dawn z profili przeglądarek i znane katalogi `GPUPersistentCache`. Są domyślnie odznaczone i czyszczone po zamknięciu odpowiedniej przeglądarki.
 

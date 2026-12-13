@@ -11,7 +11,7 @@ internal sealed record CleanupTarget(string Id, string Label)
     public bool Default { get; init; }
 }
 internal sealed record CleanupAgeOption(int Days, string Label);
-internal sealed record CleanupReporting(bool ShowSummary = false, bool AutoSave = false, bool AskToSave = false)
+internal sealed record CleanupReporting(bool ShowSummary = false, bool AutoSave = false, bool AskToSave = false, bool LogErrors = true)
 {
     [JsonIgnore]
     public bool IsEnabled => ShowSummary || AutoSave || AskToSave;

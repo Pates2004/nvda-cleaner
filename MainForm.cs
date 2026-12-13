@@ -4,6 +4,11 @@ namespace TrashCleaner;
 
 internal sealed class MainForm : Form
 {
+    private readonly ToolStripMenuItem notesItem = new("&Ostatnie uwagi");
+    private readonly ToolStripMenuItem errorLogItem = new("Otwórz &dziennik czyszczenia");
+    private readonly ToolStripMenuItem updateItem = new("&Sprawdź aktualizacje…");
+    private string lastNotes = "";
+
     private readonly Label summary = new() { AutoSize = true, AccessibleRole = AccessibleRole.StaticText };
     private readonly TextBox report = new()
     {
@@ -26,6 +31,7 @@ internal sealed class MainForm : Form
     private ScanResult? currentScan;
     private string? settingsError;
     private bool cleaning;
+    private bool updating;
 
     public MainForm() : this(CleanupTargets.Resolve, CleanupPreferences.FilePath, CleanupReport.DocumentsPath)
     {
@@ -80,6 +86,16 @@ internal sealed class MainForm : Form
         buttons.Controls.AddRange([cleanButton, scanButton, settingsButton, closeButton]);
         layout.Controls.Add(buttons, 0, 3);
         Controls.Add(layout);
+        MenuStrip menu = new();
+        ToolStripMenuItem tools = new("&Narzędzia");
+        tools.DropDownItems.AddRange([notesItem, errorLogItem, updateItem]);
+        menu.Items.Add(tools);
+        Controls.Add(menu);
+        MainMenuStrip = menu;
+        notesItem.Click += (_, _) => ShowNotes();
+        errorLogItem.Click += (_, _) => OpenErrorLog();
+        updateItem.Click += async (_, _) => await CheckForUpdates();
+        notesItem.Enabled = false;
 
         CancelButton = closeButton;
         ActiveControl = closeButton;
@@ -95,11 +111,11 @@ internal sealed class MainForm : Form
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
         base.OnFormClosing(e);
-        if (cleaning && e.CloseReason == CloseReason.UserClosing)
+        if ((cleaning || updating) && e.CloseReason == CloseReason.UserClosing)
             e.Cancel = true;
     }
 
-    private async Task Scan(CleanupResult? cleanup = null, string? reportStatus = null)
+    private async Task Scan(CleanupResult? cleanup = null, string? reportStatus = null, Issues? cleanupScanIssues = null)
     {
         currentScan = null;
         SetBusy(true);
@@ -109,8 +125,8 @@ internal sealed class MainForm : Form
             currentScan = await Task.Run(() => Cleaner.ScanLocations(resolveLocations(selectedTargets)));
             if (!IsDisposed)
             {
-                string text = ReportText.Create(currentScan, cleanup);
-                string totals = ReportText.Summary(currentScan, cleanup);
+                string text = ReportText.Create(currentScan, cleanup, cleanupScanIssues);
+                string totals = ReportText.Summary(currentScan, cleanup, cleanupScanIssues);
                 if (reportStatus is not null)
                 {
                     text += Environment.NewLine + Environment.NewLine + reportStatus;
@@ -124,7 +140,7 @@ internal sealed class MainForm : Form
         {
             if (!IsDisposed)
             {
-                string result = cleanup is null ? "" : ReportText.Cleanup(cleanup) + Environment.NewLine;
+                string result = cleanup is null ? "" : ReportText.Cleanup(cleanup, cleanupScanIssues) + Environment.NewLine;
                 string message = $"Sprawdzanie nie powiodło się. {error.Message}";
                 if (reportStatus is not null)
                     message += Environment.NewLine + reportStatus;
@@ -160,10 +176,17 @@ internal sealed class MainForm : Form
         {
             CleanupReporting options = selectedTargets.Reporting;
             CleanupResult cleanup = await Clean(scan, options.IsEnabled);
+            lastNotes = ReportText.Notes(scan.Issues, cleanup.Issues);
+            notesItem.Enabled = lastNotes.Length > 0;
+            string? notesStatus = await Task.Run(() =>
+                CleanupIssueLog.Append(lastNotes, options.LogErrors, reportDirectory, "Aplikacja Windows"));
             string? reportStatus = !IsDisposed && options.IsEnabled
                 ? await FinishReporting(cleanup, scan.Issues, options) : null;
             if (!IsDisposed)
-                await Scan(cleanup, reportStatus);
+            {
+                string status = string.Join(Environment.NewLine, new[] { reportStatus, notesStatus }.OfType<string>());
+                await Scan(cleanup, status.Length == 0 ? null : status, scan.Issues);
+            }
         }
         finally
         {
@@ -219,13 +242,94 @@ internal sealed class MainForm : Form
         return result.Status;
     }
 
+    private async Task CheckForUpdates()
+    {
+        updating = true;
+        SetBusy(true);
+        bool restart = false;
+        try
+        {
+            ReleasePackage? release = await ReleaseUpdate.CheckAsync(addon: false);
+            if (release is null)
+            {
+                MessageBox.Show(this, $"Masz aktualną wersję {ReleaseUpdate.CurrentVersion}.", Text);
+                return;
+            }
+
+            string prompt = $"Dostępna jest wersja {release.Version}. Obecna wersja to {ReleaseUpdate.CurrentVersion}. "
+                + "Czy pobrać i zainstalować aktualizację? Program uruchomi się ponownie.";
+            if (MessageBox.Show(this, prompt, "Aktualizacja Trash cleaner", MessageBoxButtons.YesNo,
+                MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+                return;
+
+            Announce($"Pobieranie aktualizacji {release.Version}.");
+            await Task.Run(() => DesktopUpdate.PrepareAsync(AppContext.BaseDirectory, release));
+            DesktopUpdate.StartWorker(AppContext.BaseDirectory);
+            restart = true;
+        }
+        catch (Exception error)
+        {
+            MessageBox.Show(this, $"Nie udało się zaktualizować Trash cleaner. {error.Message}", Text,
+                MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+        finally
+        {
+            updating = false;
+            SetBusy(false);
+            if (restart)
+                Close();
+        }
+    }
+
+    private void ShowNotes()
+    {
+        using Form dialog = new()
+        {
+            Text = "Ostatnie uwagi z czyszczenia", StartPosition = FormStartPosition.CenterParent,
+            ClientSize = new Size(640, 380)
+        };
+        TextBox details = new()
+        {
+            AccessibleName = "Uwagi z czyszczenia", ReadOnly = true, Multiline = true,
+            ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill, Text = lastNotes, TabIndex = 0
+        };
+        Button close = new() { Text = "&Zamknij", Dock = DockStyle.Bottom, DialogResult = DialogResult.OK, TabIndex = 1 };
+        dialog.Controls.Add(details);
+        dialog.Controls.Add(close);
+        dialog.CancelButton = close;
+        dialog.ActiveControl = details;
+        details.Select(0, 0);
+        dialog.ShowDialog(this);
+    }
+
+    private void OpenErrorLog()
+    {
+        try
+        {
+            string path = CleanupIssueLog.FilePath(reportDirectory());
+            if (!File.Exists(path))
+            {
+                MessageBox.Show(this, "W Dokumentach nie ma jeszcze dziennika czyszczenia.", Text);
+                return;
+            }
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "notepad.exe"))
+                { ArgumentList = { path } });
+        }
+        catch (Exception error)
+        {
+            MessageBox.Show(this, $"Nie udało się otworzyć dziennika. {error.Message}", Text,
+                MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
     private void SetBusy(bool busy)
     {
         report.UseWaitCursor = busy;
         scanButton.Enabled = !busy;
         settingsButton.Enabled = !busy;
+        updateItem.Enabled = !busy;
         cleanButton.Enabled = !busy && currentScan is not null && ReportText.Removable(currentScan).HasEntries;
-        closeButton.Enabled = !cleaning;
+        closeButton.Enabled = !cleaning && !updating;
     }
 
     private async Task ChangeSettings()

@@ -16,6 +16,8 @@
     <Compile Include="../../WindowsFiles.cs" />
     <Compile Include="../../ReportText.cs" />
     <Compile Include="../../CleanupReport.cs" />
+    <Compile Include="../../CleanupIssueLog.cs" />
+    <Compile Include="../../ReleaseUpdate.cs" />
     <Compile Include="../../CleanupTargets.cs" />
     <Compile Include="../../CleanupExclusions.cs" />
     <Compile Include="../../CustomFolder.cs" />

@@ -7,12 +7,12 @@ from typing import Callable
 from .schedule import CustomFolder, ExcludedPath, Reporting, Selection, is_location_id
 
 
-def request_engine(executable: Path, argument: str, data=None):
+def request_engine(executable: Path, argument: str, data=None, timeout=5):
     try:
         result = subprocess.run(
             [str(executable), argument], input=json.dumps(data) + "\n" if data is not None else "",
             capture_output=True, text=True, encoding="utf-8", creationflags=subprocess.CREATE_NO_WINDOW,
-            timeout=5,
+            timeout=timeout,
         )
     except subprocess.TimeoutExpired as error:
         raise ValueError("Upłynął czas oczekiwania na silnik czyszczenia.") from error
@@ -98,7 +98,8 @@ class Operation:
             with self._lock:
                 if self._cancelled:
                     return
-                use_request = bool(self._custom or self._exclusions or self._hidden or self.reporting.enabled)
+                use_request = bool(self._custom or self._exclusions or self._hidden
+                                   or self.reporting.enabled or not self.reporting.log_errors)
                 args = ["--request"] if use_request else [
                     "--targets", ",".join(self._selection.targets), "--min-age", str(self._selection.age_days)
                 ]

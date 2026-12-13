@@ -15,11 +15,11 @@ internal static class ReportText
     private static Counts Total(ScanResult scan) =>
         scan.Drives.Aggregate(new Counts(), (sum, drive) => sum + drive.Total);
 
-    public static string Create(ScanResult scan, CleanupResult? cleanup)
+    public static string Create(ScanResult scan, CleanupResult? cleanup, Issues? cleanupScanIssues = null)
     {
         StringBuilder text = new();
         if (cleanup is not null)
-            text.Append(Cleanup(cleanup)).AppendLine();
+            text.Append(Cleanup(cleanup, cleanupScanIssues)).AppendLine();
 
         if (scan.Drives.Count == 0)
         {
@@ -49,7 +49,7 @@ internal static class ReportText
     public static string Cleanup(CleanupResult cleanup, Issues? scanIssues = null, bool includeIssueDetails = true)
     {
         StringBuilder text = new();
-        text.AppendLine(CleanupStatus(cleanup));
+        text.AppendLine(CleanupStatus(cleanup, scanIssues));
         foreach (var (path, removed) in cleanup.Drives)
             text.AppendLine($"{path} — usunięto {Describe(removed)}");
 
@@ -60,12 +60,12 @@ internal static class ReportText
         return text.ToString();
     }
 
-    public static string Summary(ScanResult scan, CleanupResult? cleanup = null)
+    public static string Summary(ScanResult scan, CleanupResult? cleanup = null, Issues? cleanupScanIssues = null)
     {
         StringBuilder text = new();
         if (cleanup is not null)
         {
-            text.AppendLine(CleanupStatus(cleanup));
+            text.AppendLine(CleanupStatus(cleanup, cleanupScanIssues));
             text.AppendLine($"Łącznie usunięto — {Describe(Removed(cleanup))}.");
         }
         if (scan.Drives.Count == 0)
@@ -109,8 +109,8 @@ internal static class ReportText
     private static Counts Removed(CleanupResult cleanup) =>
         cleanup.Drives.Aggregate(new Counts(), (sum, drive) => sum + drive.Removed);
 
-    private static string CleanupStatus(CleanupResult cleanup) =>
-        cleanup.Issues.Count == 0 ? "Czyszczenie zakończone." : "Czyszczenie zakończone z uwagami.";
+    private static string CleanupStatus(CleanupResult cleanup, Issues? scanIssues) =>
+        cleanup.Issues.Count + (scanIssues?.Count ?? 0) == 0 ? "Czyszczenie zakończone." : "Czyszczenie zakończone z uwagami.";
 
     private static string EmptyStatus(ScanResult scan) => scan.Issues.Count == 0
         ? NothingToRemove
@@ -143,6 +143,14 @@ internal static class ReportText
 
         string size = $"{value.ToString("0.##", Polish)} {Units[unit]}";
         return includeExactBytes ? $"{size} ({bytes.ToString("N0", Polish)} bajtów)" : size;
+    }
+
+    public static string Notes(Issues scanIssues, Issues cleanupIssues)
+    {
+        StringBuilder text = new();
+        AppendIssues(text, scanIssues, "Uwagi ze skanowania");
+        AppendIssues(text, cleanupIssues, "Uwagi z czyszczenia");
+        return text.ToString().Trim();
     }
 
     private static void AppendIssues(StringBuilder text, Issues issues, string title, bool includeDetails = true)

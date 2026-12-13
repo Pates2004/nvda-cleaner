@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Encodings.Web;
 using System.Globalization;
 using System.ComponentModel;
+using System.Net.Http;
 
 namespace TrashCleaner;
 
@@ -28,6 +29,34 @@ internal static class EngineProgram
         CleanupSelection selected;
         try
         {
+            if (args is ["--check-addon-update"])
+            {
+                ReleasePackage? package = ReleaseUpdate.CheckAsync(addon: true).GetAwaiter().GetResult();
+                Send(output, new { Current = ReleaseUpdate.CurrentVersion, Package = package });
+                return 0;
+            }
+            if (args is ["--download-addon-update"])
+            {
+                string[] query = ReadJson<string[]>(input);
+                if (query is not [string version, string digest])
+                    throw new InvalidDataException("Brak danych wydania dodatku.");
+                Send(output, ReleaseUpdate.DownloadAddonAsync(version, digest).GetAwaiter().GetResult());
+                return 0;
+            }
+            if (args is ["--archive-addon-update"])
+            {
+                string[] query = ReadJson<string[]>(input);
+                if (query is not [string version, string token] || !Guid.TryParseExact(token, "N", out Guid id))
+                    throw new InvalidDataException("Brak danych pobranej paczki.");
+                ReleaseUpdate.ArchiveAddon(version, id);
+                Send(output, new { Archived = true });
+                return 0;
+            }
+            if (args is ["--log-path"])
+            {
+                Send(output, new { Path = CleanupIssueLog.FilePath(reportDirectory()) });
+                return 0;
+            }
             if (args is ["--catalog"])
             {
                 Send(output, CleanupTargets.FactoryOptions());
@@ -56,7 +85,8 @@ internal static class EngineProgram
             };
         }
         catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException
-            or Win32Exception or JsonException or ArgumentException)
+            or Win32Exception or JsonException or ArgumentException or HttpRequestException or OperationCanceledException
+            or KeyNotFoundException or InvalidOperationException)
         {
             errors.WriteLine(error.Message);
             return 2;
@@ -86,8 +116,8 @@ internal static class EngineProgram
     private static HashSet<string> ParseTargets(string ids) =>
         CleanupTargets.Parse(ids.Split(',', StringSplitOptions.RemoveEmptyEntries));
 
-    internal static int RunSelected(ScanResult scan, TextReader input, TextWriter output) =>
-        RunCleanup(scan, input, output, new(), CleanupReport.DocumentsPath);
+    internal static int RunSelected(ScanResult scan, TextReader input, TextWriter output, Func<string> reportDirectory) =>
+        RunCleanup(scan, input, output, new(), reportDirectory);
 
     private static int RunCleanup(ScanResult scan, TextReader input, TextWriter output, CleanupReporting options,
         Func<string> reportDirectory)
@@ -106,11 +136,23 @@ internal static class EngineProgram
             return 0;
 
         bool reportAvailable = canClean && options.IsEnabled;
-        CleanupResult cleanup = reportAvailable ? Cleaner.CleanWithDetails(scan) : Cleaner.Clean(scan);
+        CleanupResult cleanup;
+        try
+        {
+            cleanup = reportAvailable ? Cleaner.CleanWithDetails(scan) : Cleaner.Clean(scan);
+        }
+        catch (Exception error)
+        {
+            Issues issues = new();
+            issues.Add("Czyszczenie przerwane", error);
+            cleanup = new([], issues);
+        }
         CleanupReport? report = reportAvailable ? new(cleanup, scan.Issues, reportDirectory(), DateTimeOffset.Now) : null;
         if (options.AutoSave && report is not null)
             report.SaveAsync().GetAwaiter().GetResult();
 
+        string notes = ReportText.Notes(scan.Issues, cleanup.Issues);
+        string? notesStatus = CleanupIssueLog.Append(notes, options.LogErrors, reportDirectory, "Dodatek NVDA");
         bool canSaveReport = report is not null && report.SavedPath is null && (options.ShowSummary || options.AskToSave);
         Send(output, new
         {
@@ -118,7 +160,9 @@ internal static class EngineProgram
             Summary = ReportText.CleanupAnnouncement(cleanup, scan.Issues),
             Text = ReportText.Cleanup(cleanup, scan.Issues).TrimEnd(),
             Speech = ReportText.Cleanup(cleanup, scan.Issues, includeIssueDetails: false).TrimEnd(),
-            Issues = cleanup.Issues.Count,
+            Issues = cleanup.Issues.Count + scan.Issues.Count,
+            Notes = notes,
+            NotesStatus = notesStatus,
             ReportAvailable = reportAvailable,
             CanSaveReport = canSaveReport,
             ReportStatus = report?.Status,
