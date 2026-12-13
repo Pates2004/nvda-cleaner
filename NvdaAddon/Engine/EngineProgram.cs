@@ -14,16 +14,16 @@ internal static class EngineProgram
     };
     private static readonly JsonSerializerOptions RequestOptions = new(JsonSerializerDefaults.Web);
     private sealed record CleanupRequest(string[] Targets, int MinimumAgeDays, CustomFolder[]? CustomFolders,
-        string[]? Exclusions, string[]? HiddenTargets);
+        string[]? Exclusions, string[]? HiddenTargets, CleanupReporting? Reporting);
 
     private static int Main(string[] args)
     {
         Console.InputEncoding = Encoding.UTF8;
         Console.OutputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
-        return Run(args, Console.In, Console.Out, Console.Error);
+        return Run(args, Console.In, Console.Out, Console.Error, CleanupReport.DocumentsPath);
     }
 
-    internal static int Run(string[] args, TextReader input, TextWriter output, TextWriter errors)
+    internal static int Run(string[] args, TextReader input, TextWriter output, TextWriter errors, Func<string> reportDirectory)
     {
         CleanupSelection selected;
         try
@@ -62,7 +62,7 @@ internal static class EngineProgram
             return 2;
         }
 
-        return RunSelected(Cleaner.ScanLocations(CleanupTargets.Resolve(selected)), input, output);
+        return RunCleanup(Cleaner.ScanLocations(CleanupTargets.Resolve(selected)), input, output, selected.Reporting, reportDirectory);
     }
 
     internal static CleanupSelection ReadRequest(TextReader input)
@@ -74,7 +74,8 @@ internal static class EngineProgram
         {
             CustomFolders = folders,
             Exclusions = CleanupExclusions.Read((payload.Exclusions ?? []).Select(path => new ExcludedPath(path))),
-            HiddenTargets = CleanupTargets.Parse(payload.HiddenTargets ?? [])
+            HiddenTargets = CleanupTargets.Parse(payload.HiddenTargets ?? []),
+            Reporting = payload.Reporting ?? new()
         };
     }
 
@@ -85,7 +86,11 @@ internal static class EngineProgram
     private static HashSet<string> ParseTargets(string ids) =>
         CleanupTargets.Parse(ids.Split(',', StringSplitOptions.RemoveEmptyEntries));
 
-    internal static int RunSelected(ScanResult scan, TextReader input, TextWriter output)
+    internal static int RunSelected(ScanResult scan, TextReader input, TextWriter output) =>
+        RunCleanup(scan, input, output, new(), CleanupReport.DocumentsPath);
+
+    private static int RunCleanup(ScanResult scan, TextReader input, TextWriter output, CleanupReporting options,
+        Func<string> reportDirectory)
     {
         bool canClean = ReportText.Removable(scan).HasEntries;
         Send(output, new
@@ -100,15 +105,30 @@ internal static class EngineProgram
         if (input.ReadLine() != "clean")
             return 0;
 
-        CleanupResult cleanup = Cleaner.Clean(scan);
+        bool reportAvailable = canClean && options.IsEnabled;
+        CleanupResult cleanup = reportAvailable ? Cleaner.CleanWithDetails(scan) : Cleaner.Clean(scan);
+        CleanupReport? report = reportAvailable ? new(cleanup, scan.Issues, reportDirectory(), DateTimeOffset.Now) : null;
+        if (options.AutoSave && report is not null)
+            report.SaveAsync().GetAwaiter().GetResult();
+
+        bool canSaveReport = report is not null && report.SavedPath is null && (options.ShowSummary || options.AskToSave);
         Send(output, new
         {
             Phase = "result",
             Summary = ReportText.CleanupAnnouncement(cleanup, scan.Issues),
             Text = ReportText.Cleanup(cleanup, scan.Issues).TrimEnd(),
             Speech = ReportText.Cleanup(cleanup, scan.Issues, includeIssueDetails: false).TrimEnd(),
-            Issues = cleanup.Issues.Count
+            Issues = cleanup.Issues.Count,
+            ReportAvailable = reportAvailable,
+            CanSaveReport = canSaveReport,
+            ReportStatus = report?.Status,
+            ReportPath = report?.SavedPath
         });
+        if (report is not null && canSaveReport && input.ReadLine() == "save")
+        {
+            report.SaveAsync().GetAwaiter().GetResult();
+            Send(output, new { Phase = "report", ReportStatus = report.Status, ReportPath = report.SavedPath });
+        }
         return 0;
     }
 

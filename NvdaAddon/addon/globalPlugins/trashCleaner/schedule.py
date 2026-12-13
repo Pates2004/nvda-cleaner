@@ -169,6 +169,29 @@ class Selection:
 
 
 @dataclass(frozen=True)
+class Reporting:
+    show_summary: bool = False
+    auto_save: bool = False
+    ask_to_save: bool = False
+
+    @property
+    def enabled(self) -> bool:
+        return self.show_summary or self.auto_save or self.ask_to_save
+
+    @classmethod
+    def read(cls, data) -> "Reporting":
+        if not isinstance(data, dict):
+            raise ValueError("Invalid report settings")
+        options = [data.get(key, False) for key in ("showSummary", "autoSave", "askToSave")]
+        if any(type(value) is not bool for value in options):
+            raise ValueError("Invalid report option")
+        return cls(*options)
+
+    def to_json(self) -> dict:
+        return {"showSummary": self.show_summary, "autoSave": self.auto_save, "askToSave": self.ask_to_save}
+
+
+@dataclass(frozen=True)
 class Schedule:
     key: str
     due: float | None = None
@@ -177,13 +200,14 @@ class Schedule:
     custom: tuple[CustomFolder, ...] = ()
     hidden: tuple[str, ...] = ()
     exclusions: tuple[ExcludedPath, ...] = ()
+    reporting: Reporting = Reporting()
 
     @classmethod
     def starting_at(cls, key: str, now: float,
                     manual: Selection, automatic: Selection,
                     custom: tuple[CustomFolder, ...] = (), hidden: tuple[str, ...] = (),
-                    exclusions: tuple[ExcludedPath, ...] = ()) -> "Schedule":
-        return cls(key, BY_KEY[key].after(now), manual, automatic, custom, hidden, exclusions)
+                    exclusions: tuple[ExcludedPath, ...] = (), reporting: Reporting = Reporting()) -> "Schedule":
+        return cls(key, BY_KEY[key].after(now), manual, automatic, custom, hidden, exclusions, reporting)
 
     @classmethod
     def read(cls, path: Path) -> "Schedule":
@@ -215,11 +239,12 @@ class Schedule:
         manual = Selection(tuple(key for key in manual.targets if key not in hidden), manual.age_days)
         automatic = Selection(tuple(key for key in automatic.targets if key not in hidden), automatic.age_days)
         exclusions = read_exclusions(data.get("exclusions", []))
+        reporting = Reporting.read(data.get("reporting", {}))
         if key in (STARTUP, NEVER):
-            return cls(key, manual=manual, automatic=automatic, custom=custom, hidden=hidden, exclusions=exclusions)
-        if type(due) not in (int, float) or not 0 < due < 253402300800 or not math.isfinite(due):
+            due = None
+        elif type(due) not in (int, float) or not 0 < due < 253402300800 or not math.isfinite(due):
             raise ValueError("Invalid schedule deadline")
-        return cls(key, due, manual, automatic, custom, hidden, exclusions)
+        return cls(key, due, manual, automatic, custom, hidden, exclusions, reporting)
 
     def write(self, path: Path) -> None:
         temporary = None
@@ -234,6 +259,7 @@ class Schedule:
                     "customFolders": [folder.to_json() for folder in self.custom],
                     "hiddenTargets": self.hidden,
                     "exclusions": [item.to_json() for item in self.exclusions],
+                    "reporting": self.reporting.to_json(),
                 }, file)
             os.replace(temporary, path)
         finally:

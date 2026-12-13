@@ -17,7 +17,7 @@ import wx
 from .operation import Operation, read_catalog, request_engine, validate_folder
 from .schedule import (
     AGES, ALL_TARGETS, DEFAULT_TARGETS, INTERVALS, MODES, NEVER, STARTUP, STATE_FILE, TARGETS,
-    CustomFolder, ExcludedPath, Schedule, Selection, is_location_id,
+    CustomFolder, ExcludedPath, Reporting, Schedule, Selection, is_location_id,
 )
 
 
@@ -68,6 +68,15 @@ class TrashCleanerSettings(settingsDialogs.SettingsPanel):
         self.add_action(actions, "Przywróć &fabryczne", lambda event: self.replace_catalog(True))
         self.add_action(actions, "W&yjątki…", lambda event: self.edit_exclusions())
         helper.addItem(actions)
+        reporting = self.plugin.schedule.reporting
+        self.show_summary = wx.CheckBox(self, label="Pokaż po&dsumowanie po czyszczeniu")
+        self.auto_save_report = wx.CheckBox(self, label="Zapisuj raport auto&matycznie")
+        self.ask_to_save_report = wx.CheckBox(self, label="Pyta&j o zapisanie raportu po czyszczeniu")
+        for control, checked in ((self.show_summary, reporting.show_summary),
+                                 (self.auto_save_report, reporting.auto_save),
+                                 (self.ask_to_save_report, reporting.ask_to_save)):
+            control.SetValue(checked)
+            helper.addItem(control)
         self.update_actions()
 
     def catalog(self):
@@ -221,6 +230,8 @@ class TrashCleanerSettings(settingsDialogs.SettingsPanel):
                 INTERVALS[self.interval.GetSelection()].key,
                 self.read_selection(self.manual_controls), self.read_selection(self.automatic_controls),
                 tuple(self.custom), tuple(sorted(self.hidden)), self.exclusions,
+                Reporting(self.show_summary.GetValue(), self.auto_save_report.GetValue(),
+                          self.ask_to_save_report.GetValue()),
             )
         except OSError:
             log.exception("Trash cleaner could not save the schedule")
@@ -476,6 +487,36 @@ class ReportDialog(wx.Dialog):
         return self.ShowModal()
 
 
+class CleanupSummaryDialog(wx.Dialog):
+    def __init__(self, parent, message, can_save, status=None, ask=False):
+        super().__init__(parent, title="Zapis raportu" if ask else "Podsumowanie czyszczenia")
+        layout = wx.BoxSizer(wx.VERTICAL)
+        self.summary = wx.StaticText(self, label=message)
+        self.summary.Wrap(self.FromDIP(480))
+        layout.Add(self.summary, flag=wx.EXPAND | wx.ALL, border=10)
+        if status:
+            status_label = wx.StaticText(self, label=status)
+            status_label.Wrap(self.FromDIP(480))
+            layout.Add(status_label, flag=wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, border=10)
+
+        buttons = wx.BoxSizer(wx.HORIZONTAL)
+        decline = wx.ID_NO if ask else wx.ID_OK
+        self.ok = wx.Button(self, decline, "&Nie zapisuj" if ask else "OK")
+        self.save = wx.Button(self, wx.ID_SAVE, "Zapisz &raport")
+        self.ok.Bind(wx.EVT_BUTTON, lambda event: self.EndModal(decline))
+        self.save.Bind(wx.EVT_BUTTON, lambda event: self.EndModal(wx.ID_SAVE))
+        self.save.Enable(can_save)
+        buttons.Add(self.ok, flag=wx.RIGHT, border=6)
+        buttons.Add(self.save)
+        layout.Add(buttons, flag=wx.ALIGN_RIGHT | wx.LEFT | wx.RIGHT | wx.BOTTOM, border=10)
+        self.SetAffirmativeId(decline)
+        self.SetEscapeId(decline)
+        self.SetSizerAndFit(layout)
+        self.CentreOnParent()
+        self.ok.SetDefault()
+        self.ok.SetFocus()
+
+
 class GlobalPlugin(globalPluginHandler.GlobalPlugin):
     def __init__(self):
         super().__init__()
@@ -515,13 +556,13 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 
     def save_settings(self, key: str, manual: Selection, automatic: Selection,
                       custom: tuple[CustomFolder, ...] = (), hidden: tuple[str, ...] = (),
-                      exclusions: tuple[ExcludedPath, ...] = ()) -> None:
+                      exclusions: tuple[ExcludedPath, ...] = (), reporting: Reporting = Reporting()) -> None:
         interval_changed = key != self.schedule.key
         if interval_changed:
-            schedule = Schedule.starting_at(key, time.time(), manual, automatic, custom, hidden, exclusions)
+            schedule = Schedule.starting_at(key, time.time(), manual, automatic, custom, hidden, exclusions, reporting)
         else:
             schedule = replace(self.schedule, manual=manual, automatic=automatic, custom=custom, hidden=hidden,
-                               exclusions=exclusions)
+                               exclusions=exclusions, reporting=reporting)
         if schedule == self.schedule:
             try:
                 if Schedule.read(SCHEDULE_PATH) == schedule:
@@ -571,7 +612,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
             next_schedule = Schedule.starting_at(
                 self.schedule.key, now, self.schedule.manual, self.schedule.automatic,
                 self.schedule.custom, self.schedule.hidden,
-                self.schedule.exclusions,
+                self.schedule.exclusions, self.schedule.reporting,
             )
             try:
                 next_schedule.write(SCHEDULE_PATH)
@@ -613,10 +654,12 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
         operation = Operation(
             mode, ENGINE, selection,
             lambda *args: wx.CallAfter(self._show_preview, *args),
+            lambda *args: wx.CallAfter(self._show_completion, *args),
             lambda *args: wx.CallAfter(self._on_finished, *args),
             custom=self.schedule.custom,
             exclusions=self.schedule.exclusions,
             hidden=self.schedule.hidden,
+            reporting=self.schedule.reporting,
         )
         self._operation = operation
         operation.start()
@@ -642,6 +685,39 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
             self._dialog = None
             operation.answer(accepted and self._active)
 
+    def _show_completion(self, operation: Operation, result: dict) -> None:
+        save = False
+        frame = gui.mainFrame
+        try:
+            if not self._active or self._operation is not operation:
+                return
+            frame.prePopup()
+            try:
+                if operation.reporting.show_summary:
+                    self._dialog = CleanupSummaryDialog(frame, result["Summary"], result["CanSaveReport"],
+                                                        result["ReportStatus"])
+                    with self._dialog as dialog:
+                        save = dialog.ShowModal() == wx.ID_SAVE and result["CanSaveReport"]
+                    self._dialog = None
+                    operation.presented_result = True
+                if self._active and operation.reporting.ask_to_save and result["CanSaveReport"] and not save:
+                    prompt = "Czy zapisać raport z czyszczenia w Dokumentach?"
+                    if not operation.presented_result:
+                        prompt = result["Summary"] + "\n\n" + prompt
+                    self._dialog = CleanupSummaryDialog(frame, prompt, can_save=True, ask=True)
+                    with self._dialog as dialog:
+                        save = dialog.ShowModal() == wx.ID_SAVE
+                    operation.presented_result = True
+            finally:
+                frame.postPopup()
+        except Exception:
+            log.exception("Trash cleaner could not open the completion dialog")
+            if self._active:
+                ui.message("Nie udało się otworzyć podsumowania Trash cleaner.")
+        finally:
+            self._dialog = None
+            operation.answer(save and self._active)
+
     def _on_finished(self, operation: Operation, result: dict | None, error: Exception | None) -> None:
         if not self._active or self._operation is not operation:
             return
@@ -653,10 +729,16 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
             self._error_reported = True
         elif result is not None:
             self._error_reported = False
+            messages = []
             if operation.mode in ("automatic", "quick"):
-                ui.message(result["Summary"])
+                if not operation.presented_result:
+                    messages.append(result["Summary"])
                 if result["Issues"]:
                     log.warning("Trash cleaner %s cleanup: %s", operation.mode, result["Text"])
-            else:
-                ui.message(" ".join(line for line in result["Speech"].splitlines() if line))
+            elif not operation.presented_result:
+                messages.append(" ".join(line for line in result["Speech"].splitlines() if line))
+            if result["ReportStatus"]:
+                messages.append(result["ReportStatus"])
+            if messages:
+                ui.message(" ".join(messages))
         self._arm()

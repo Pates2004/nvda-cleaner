@@ -175,6 +175,8 @@ internal static partial class ApplicationCaches
         yield return CleanupTargets.Cache(userData, ["ShaderCache"], guard);
         yield return CleanupTargets.Cache(userData, ["GrShaderCache"], guard);
         yield return CleanupTargets.Cache(userData, ["GraphiteDawnCache"], guard);
+        yield return CleanupTargets.Cache(userData, ["GPUPersistentCache", "DawnGraphiteCache"], guard);
+        yield return CleanupTargets.Cache(userData, ["GPUPersistentCache", "GPUCache"], guard);
 
         foreach (string profile in DirectoryNames(userData).Where(name => ChromiumProfile().IsMatch(name)))
         {
