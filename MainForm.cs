@@ -4,9 +4,6 @@ namespace TrashCleaner;
 
 internal sealed class MainForm : Form
 {
-    private readonly ToolStripMenuItem notesItem = new("&Ostatnie uwagi");
-    private readonly ToolStripMenuItem errorLogItem = new("Otwórz &dziennik czyszczenia");
-    private readonly ToolStripMenuItem updateItem = new("&Sprawdź aktualizacje…");
     private string lastNotes = "";
     private readonly System.Windows.Forms.Timer updateTimer = new();
     private Task<ReleasePackage?>? updateLookup;
@@ -90,18 +87,8 @@ internal sealed class MainForm : Form
         buttons.Controls.AddRange([cleanButton, interactiveButton, scanButton, settingsButton, closeButton]);
         layout.Controls.Add(buttons, 0, 3);
         Controls.Add(layout);
-        MenuStrip menu = new();
-        ToolStripMenuItem tools = new("&Narzędzia");
-        tools.DropDownItems.AddRange([notesItem, errorLogItem, updateItem]);
-        menu.Items.Add(tools);
-        Controls.Add(menu);
-        MainMenuStrip = menu;
-        notesItem.Click += (_, _) => ShowNotes();
-        errorLogItem.Click += (_, _) => OpenErrorLog();
-        updateItem.Click += async (_, _) => await CheckForUpdates(this);
         updateTimer.Tick += async (_, _) => await CheckAutomatically();
         FormClosed += (_, _) => updateTimer.Dispose();
-        notesItem.Enabled = false;
 
         CancelButton = closeButton;
         ActiveControl = closeButton;
@@ -247,7 +234,6 @@ internal sealed class MainForm : Form
         CleanupReporting options = selectedTargets.Reporting;
         CleanupResult cleanup = await Clean(scan, options.IsEnabled, repairPermissions);
         lastNotes = ReportText.Notes(scan.Issues, cleanup.Issues);
-        notesItem.Enabled = lastNotes.Length > 0;
         DateTimeOffset completedAt = DateTimeOffset.Now;
         CleanupIssueLog issueLog = new(lastNotes, reportDirectory, "Aplikacja Windows", completedAt);
         if (options.LogErrors && issueLog.CanSave)
@@ -366,7 +352,6 @@ internal sealed class MainForm : Form
             if (!IsDisposed && !updating && release is not null && announcedUpdate != release.Version)
             {
                 announcedUpdate = release.Version;
-                updateItem.Text = $"&Sprawdź aktualizacje… (dostępna wersja {release.Version})";
                 Announce($"Dostępna jest aktualizacja Trash cleaner {release.Version}.");
             }
         }
@@ -388,12 +373,14 @@ internal sealed class MainForm : Form
             ReleasePackage? release = await FindUpdate();
             if (release is null)
             {
-                MessageBox.Show(owner, $"Masz aktualną wersję {ReleaseUpdate.CurrentVersion}.", "Aktualizacja Trash cleaner");
+                MessageBox.Show(owner, "Brak dostępnych aktualizacji.", "Aktualizacja Trash cleaner");
                 return;
             }
 
-            string prompt = $"Dostępna jest wersja {release.Version}. Obecna wersja to {ReleaseUpdate.CurrentVersion}. "
-                + "Czy pobrać i zainstalować aktualizację? Program uruchomi się ponownie.";
+            string prompt = $"Dostępna jest wersja {release.Version}. Obecna wersja to {ReleaseUpdate.CurrentVersion}.";
+            if (release.Notes.Length > 0)
+                prompt += $"{Environment.NewLine}{Environment.NewLine}{release.Notes}";
+            prompt += $"{Environment.NewLine}{Environment.NewLine}Czy pobrać i zainstalować aktualizację? Program uruchomi się ponownie.";
             if (MessageBox.Show(owner, prompt, "Aktualizacja Trash cleaner", MessageBoxButtons.YesNo,
                 MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
                 return;
@@ -425,7 +412,7 @@ internal sealed class MainForm : Form
         }
     }
 
-    private void ShowNotes()
+    private void ShowNotes(IWin32Window owner)
     {
         using Form dialog = new()
         {
@@ -443,17 +430,17 @@ internal sealed class MainForm : Form
         dialog.CancelButton = close;
         dialog.ActiveControl = details;
         details.Select(0, 0);
-        dialog.ShowDialog(this);
+        dialog.ShowDialog(owner);
     }
 
-    private void OpenErrorLog()
+    private void OpenErrorLog(IWin32Window owner)
     {
         try
         {
             string path = CleanupIssueLog.FilePath(reportDirectory());
             if (!File.Exists(path))
             {
-                MessageBox.Show(this, "W Dokumentach nie ma jeszcze dziennika czyszczenia.", Text);
+                MessageBox.Show(owner, "W Dokumentach nie ma jeszcze dziennika czyszczenia.", Text);
                 return;
             }
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "notepad.exe"))
@@ -461,25 +448,25 @@ internal sealed class MainForm : Form
         }
         catch (Exception error)
         {
-            MessageBox.Show(this, $"Nie udało się otworzyć dziennika. {error.Message}", Text,
+            MessageBox.Show(owner, $"Nie udało się otworzyć dziennika. {error.Message}", Text,
                 MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
 
     private void SetBusy(bool busy)
     {
-        report.UseWaitCursor = busy;
-        scanButton.Enabled = !busy;
-        settingsButton.Enabled = !busy;
-        interactiveButton.Enabled = !busy && settingsError is null;
-        updateItem.Enabled = !busy;
-        cleanButton.Enabled = !busy && currentScan is not null && ReportText.Removable(currentScan).HasEntries;
+        bool blocked = busy || cleaning || updating;
+        report.UseWaitCursor = blocked;
+        scanButton.Enabled = !blocked;
+        settingsButton.Enabled = !blocked;
+        interactiveButton.Enabled = !blocked && settingsError is null;
+        cleanButton.Enabled = !blocked && currentScan is not null && ReportText.Removable(currentScan).HasEntries;
         closeButton.Enabled = !cleaning && !updating;
     }
 
     private async Task ChangeSettings()
     {
-        using CleanupSettingsForm settings = new(selectedTargets, CheckForUpdates);
+        using CleanupSettingsForm settings = new(selectedTargets, CheckForUpdates, ShowNotes, OpenErrorLog, lastNotes.Length > 0);
         if (settings.ShowDialog(this) != DialogResult.OK)
             return;
 

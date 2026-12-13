@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Trash cleaner for NVDA</title>
+</head>
+<body>
+  <h1>Trash cleaner for NVDA</h1>
+  <p>Requires NVDA 2026.1 or later on Windows x64 and the x64 .NET Runtime 10. The .NET Desktop Runtime 10 also works.</p>
+  <h2>Keyboard shortcuts</h2>
+  <ul>
+    <li><kbd>NVDA+Delete</kbd> scans the locations selected for shortcuts. Review the totals and the detailed report, then choose <strong>Delete permanently</strong> or <strong>Do not delete</strong>.</li>
+    <li><kbd>NVDA+Shift+Delete</kbd> cleans the locations selected for shortcuts immediately and announces the result.</li>
+    <li><kbd>Ctrl+NVDA+Delete</kbd> opens <strong>Interactive cleanup</strong>. The list shows each available location, its description, its path, and the space to delete. All locations with removable items start checked. Use Space to change the current checkbox, or choose <strong>Select all</strong> or <strong>Deselect all</strong>. <strong>Delete selected</strong> processes only the checked locations from that scan. The settings for exclusions, minimum age, reports and the error log still apply.</li>
+  </ul>
+  <p>You can change these shortcuts under <strong>Preferences → Input gestures → Trash cleaner</strong>.</p>
+  <h2>Cleanup settings</h2>
+  <p>Open <strong>Preferences → Settings → Trash cleaner</strong>. The add-on has separate checklists for shortcut and scheduled cleanup. Use Up and Down to navigate and Space to toggle an item. Each list has buttons to select or deselect every entry. Automatic cleanup defaults to <strong>Never</strong>; you can select a recurring interval or run it at each NVDA startup.</p>
+  <p><code>C:\work\Trash</code> and <code>D:\work\Trash</code> are separate and start unchecked. For these entries, Trash cleaner preserves the immediate folders and files in <code>work\Trash</code> and deletes inside those folders. For a custom location, choose either <strong>All contents</strong> or <strong>Contents of subfolders only</strong>. Both modes preserve the custom root. Choose <strong>Add folder…</strong> and enter a path or use <strong>Browse…</strong>. The optional description appears next to the path. Custom folders appear on both lists, with new entries initially checked for shortcut cleanup.</p>
+  <p>Use <strong>Exclusions…</strong> to protect an individual file or a folder and all of its contents. Exclusions can also have descriptions. Delete removes a list entry from the settings. <strong>Restore defaults</strong> restores the built-in entries and their default selections.</p>
+  <p>Each list has a minimum age for temporary files and cache, measured from creation and last modification. The default is seven days. <strong>No minimum age</strong> includes newer files. Custom folders and <code>work\Trash</code> have no minimum age.</p>
+  <p>Built-in locations include Windows temporary files, downloaded update packages, shader caches and known cache folders for Firefox, Chrome, Edge, Opera, Opera GX, Thunderbird, Brave, Vivaldi and other supported applications. Missing folders are skipped. Application caches that require the application to be closed are skipped while it is running. Trash cleaner skips links and other reparse points.</p>
+  <p><strong>Retry deleting my files with an explicit NTFS deny rule</strong> is off by default. It applies to confirmed cleanup in <code>work\Trash</code> and custom locations. It handles a direct delete denial on your own files and restores the original file permissions before deletion. Files with additional hard links are excluded from this retry.</p>
+  <h2>Reports and the cleanup log</h2>
+  <p>You can show a summary, save a dated report in Documents, or ask whether to save a report after cleanup. These options start unchecked. The error log in Documents, <code>Trashcleanererror.log</code>, starts enabled. <strong>Ask to save the error log after cleanup</strong> starts unchecked. This prompt appears when there are unsaved notices. To save only after being asked, turn off automatic error logging.</p>
+  <p>Use <strong>Latest cleanup notices…</strong> in the settings to read the last cleanup's notices, or <strong>Open cleanup log</strong> to open the saved file in Notepad.</p>
+  <h2>Updates</h2>
+  <p>Choose <strong>Check for updates…</strong> in the settings to look for the latest stable GitHub release. When an update is available, review the release notes and confirm the download and installation. The updater verifies the package's size, SHA-256 checksum, add-on identity, version and NVDA compatibility. When the update is ready, you can restart NVDA immediately or later.</p>
+  <p>By default, the add-on checks once an hour and when NVDA starts. In settings, you can change the interval or choose <strong>Never</strong>, and separately disable the startup check. Automatic checks announce that a new release is available.</p>
+  <h2>Credits</h2>
+  <p>Updater provided by Proszczok (AudioHebel approach), adapted for Trash cleaner and GitHub Releases. <a href="https://github.com/proszczok2002/AudioHebel">AudioHebel</a></p>
+</body>
+</html>

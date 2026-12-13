@@ -68,7 +68,7 @@ internal static unsafe partial class WindowsFiles
             if (size == 0)
                 throw new Win32Exception(Marshal.GetLastPInvokeError());
             if (size >= buffer.Length || !buffer.AsSpan(0, 4).SequenceEqual("\\\\?\\"))
-                throw new IOException("Nie udało się potwierdzić ścieżki folderu na lokalnym dysku.");
+                throw new IOException(LocalText.Get("Nie udało się potwierdzić ścieżki folderu na lokalnym dysku."));
             return CustomFolder.Normalize(new string(buffer, 4, (int)size - 4));
         }
     }
@@ -86,7 +86,7 @@ internal static unsafe partial class WindowsFiles
     {
         // Every lookup starts at an already opened parent and accepts exactly one name.
         if (name.Length == 0 || name is "." or ".." || name.AsSpan().ContainsAny("\\/:\0"))
-            throw new IOException("Nieprawidłowa nazwa elementu.");
+            throw new IOException(LocalText.Get("Nieprawidłowa nazwa elementu."));
 
         fixed (char* characters = name)
         {
@@ -133,7 +133,7 @@ internal static unsafe partial class WindowsFiles
             key = new(info.Volume, Combine(info.IdHigh, info.IdLow), 0);
 
         if (key.Low == 0 && key.High == 0)
-            throw new IOException("System plików nie udostępnił identyfikatora elementu.");
+            throw new IOException(LocalText.Get("System plików nie udostępnił identyfikatora elementu."));
 
         return new Metadata(key, info.Attributes, (long)Combine(info.LengthHigh, info.LengthLow),
             (long)Combine(info.CreatedHigh, info.CreatedLow), (long)Combine(info.WriteHigh, info.WriteLow),
@@ -173,14 +173,14 @@ internal static unsafe partial class WindowsFiles
                 while (true)
                 {
                     if (entry.Length < fileNameOffset)
-                        throw new IOException("Nieprawidłowy wpis katalogu.");
+                        throw new IOException(LocalText.Get("Nieprawidłowy wpis katalogu."));
 
                     int next = BinaryPrimitives.ReadInt32LittleEndian(entry);
                     int nameLength = BinaryPrimitives.ReadInt32LittleEndian(entry[fileNameLengthOffset..]);
                     if (nameLength <= 0 || (nameLength & 1) != 0 || nameLength > entry.Length - fileNameOffset ||
                         (next != 0 && (next < fileNameOffset + nameLength || next > entry.Length)))
                     {
-                        throw new IOException("Nieprawidłowy wpis katalogu.");
+                        throw new IOException(LocalText.Get("Nieprawidłowy wpis katalogu."));
                     }
 
                     string name = new(MemoryMarshal.Cast<byte, char>(entry.Slice(fileNameOffset, nameLength)));

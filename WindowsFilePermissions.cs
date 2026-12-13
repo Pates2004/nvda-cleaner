@@ -59,7 +59,7 @@ internal static unsafe partial class WindowsFiles
                 }
                 catch (Win32Exception error)
                 {
-                    throw new IOException($"Nie udało się przywrócić uprawnień pliku. {error.Message}", error);
+                    throw new IOException(LocalText.Format($"Nie udało się przywrócić uprawnień pliku. {LocalText.Error(error)}"), error);
                 }
             }
 
@@ -76,7 +76,7 @@ internal static unsafe partial class WindowsFiles
     {
         Metadata current = ReadMetadata(handle);
         if (!current.Matches(expected) || current.LinkCount != 1)
-            throw new IOException("Plik zmienił się od skanowania albo ma dowiązanie twarde.");
+            throw new IOException(LocalText.Get("Plik zmienił się od skanowania albo ma dowiązanie twarde."));
     }
 
     private static bool RemoveDeleteDenial(RawAcl acl, SecurityIdentifier user)

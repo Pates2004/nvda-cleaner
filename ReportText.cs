@@ -7,9 +7,9 @@ internal sealed record InteractiveLocation(int Index, string Label);
 
 internal static class ReportText
 {
-    private static readonly CultureInfo Polish = CultureInfo.GetCultureInfo("pl-PL");
+    private static readonly CultureInfo DisplayCulture = LocalText.Culture;
     private static readonly string[] Units = ["B", "KiB", "MiB", "GiB", "TiB", "PiB", "EiB"];
-    private const string NothingToRemove = "Brak rzeczy do usunięcia.";
+    private static readonly string NothingToRemove = LocalText.Get("Brak rzeczy do usunięcia.");
 
     public static Counts Removable(ScanResult scan) =>
         scan.Drives.Aggregate(new Counts(), (sum, drive) => sum + drive.Removable);
@@ -26,22 +26,22 @@ internal static class ReportText
         if (scan.Drives.Count == 0)
         {
             text.AppendLine(EmptyStatus(scan));
-            AppendIssues(text, scan.Issues, "Uwagi ze skanowania");
+            AppendIssues(text, scan.Issues, LocalText.Get("Uwagi ze skanowania"));
             return text.ToString().TrimEnd();
         }
 
         foreach (DrivePlan drive in scan.Drives)
         {
             text.AppendLine(drive.Path);
-            text.AppendLine($"Znaleziono — {Describe(drive.Total)}");
-            text.AppendLine($"Do usunięcia — {Describe(drive.Removable)}");
+            text.AppendLine(LocalText.Format($"Znaleziono — {Describe(drive.Total)}"));
+            text.AppendLine(LocalText.Format($"Do usunięcia — {Describe(drive.Removable)}"));
             text.AppendLine();
         }
 
         Counts removable = Removable(scan);
-        text.AppendLine($"Łącznie znaleziono — {Describe(Total(scan))}");
-        text.AppendLine($"Łącznie do usunięcia — {Describe(removable)}");
-        AppendIssues(text, scan.Issues, "Uwagi ze skanowania");
+        text.AppendLine(LocalText.Format($"Łącznie znaleziono — {Describe(Total(scan))}"));
+        text.AppendLine(LocalText.Format($"Łącznie do usunięcia — {Describe(removable)}"));
+        AppendIssues(text, scan.Issues, LocalText.Get("Uwagi ze skanowania"));
         text.AppendLine();
         if (!removable.HasEntries)
             text.AppendLine(NothingToRemove);
@@ -53,12 +53,12 @@ internal static class ReportText
         StringBuilder text = new();
         text.AppendLine(CleanupStatus(cleanup, scanIssues));
         foreach (var (path, removed) in cleanup.Drives)
-            text.AppendLine($"{path} — usunięto {Describe(removed)}");
+            text.AppendLine(LocalText.Format($"{path} — usunięto {Describe(removed)}"));
 
-        text.AppendLine($"Łącznie usunięto — {Describe(Removed(cleanup))}");
-        AppendIssues(text, cleanup.Issues, "Uwagi z czyszczenia", includeIssueDetails);
+        text.AppendLine(LocalText.Format($"Łącznie usunięto — {Describe(Removed(cleanup))}"));
+        AppendIssues(text, cleanup.Issues, LocalText.Get("Uwagi z czyszczenia"), includeIssueDetails);
         if (scanIssues is not null)
-            AppendIssues(text, scanIssues, "Uwagi ze skanowania", includeIssueDetails);
+            AppendIssues(text, scanIssues, LocalText.Get("Uwagi ze skanowania"), includeIssueDetails);
         return text.ToString();
     }
 
@@ -68,7 +68,7 @@ internal static class ReportText
         if (cleanup is not null)
         {
             text.AppendLine(CleanupStatus(cleanup, cleanupScanIssues));
-            text.AppendLine($"Łącznie usunięto — {Describe(Removed(cleanup))}.");
+            text.AppendLine(LocalText.Format($"Łącznie usunięto — {Describe(Removed(cleanup))}."));
         }
         if (scan.Drives.Count == 0)
         {
@@ -76,47 +76,47 @@ internal static class ReportText
         }
         else
         {
-            text.AppendLine($"Łącznie znaleziono — {Describe(Total(scan))}.");
+            text.AppendLine(LocalText.Format($"Łącznie znaleziono — {Describe(Total(scan))}."));
             Counts removable = Removable(scan);
-            text.AppendLine(removable.HasEntries ? $"Do usunięcia — {Describe(removable)}." : NothingToRemove);
+            text.AppendLine(removable.HasEntries ? LocalText.Format($"Do usunięcia — {Describe(removable)}.") : NothingToRemove);
         }
 
         if (scan.Issues.Count > 0)
-            text.AppendLine($"Uwagi ze skanowania — {scan.Issues.Count.ToString("N0", Polish)}.");
+            text.AppendLine(LocalText.Format($"Uwagi ze skanowania — {scan.Issues.Count.ToString("N0", DisplayCulture)}."));
         return text.ToString().TrimEnd();
     }
 
     public static string Confirmation(ScanResult scan) =>
-        Summary(scan) + Environment.NewLine + "Czy trwale usunąć wskazane elementy?";
+        Summary(scan) + Environment.NewLine + LocalText.Get("Czy trwale usunąć wskazane elementy?");
 
     public static string CleanupAnnouncement(CleanupResult cleanup, Issues scanIssues)
     {
         Counts removed = Removed(cleanup);
         if (!removed.HasEntries && cleanup.Issues.Count + scanIssues.Count == 0)
             return NothingToRemove;
-        string files = Quantity(removed.Files, "plik", "pliki", "plików");
-        string folders = Quantity(removed.Folders, "folder", "foldery", "folderów");
+        string files = Quantity(removed.Files, LocalText.Get("plik"), LocalText.Get("pliki"), LocalText.Get("plików"));
+        string folders = Quantity(removed.Folders, LocalText.Get("folder"), LocalText.Get("foldery"), LocalText.Get("folderów"));
         string space = cleanup.Details?.EstimatedFreedBytes is long allocated
-            ? $"Szacunkowo odzyskano {SpokenSize(allocated)} miejsca na dysku."
-            : $"Rozmiar usuniętych plików to {SpokenSize(removed.Bytes)}.";
-        string result = $"Wyczyszczono {files} i {folders}. {space}";
+            ? LocalText.Format($"Szacunkowo odzyskano {SpokenSize(allocated)} miejsca na dysku.")
+            : LocalText.Format($"Rozmiar usuniętych plików to {SpokenSize(removed.Bytes)}.");
+        string result = LocalText.Format($"Wyczyszczono {files} i {folders}. {space}");
         return cleanup.Issues.Count + scanIssues.Count == 0
             ? result
-            : result + " Czyszczenie zakończone z uwagami.";
+            : result + LocalText.Get(" Czyszczenie zakończone z uwagami.");
     }
 
     private static string SpokenSize(long bytes) => bytes < 1024
-        ? Quantity(bytes, "bajt", "bajty", "bajtów") : Size(bytes, includeExactBytes: false);
+        ? Quantity(bytes, LocalText.Get("bajt"), LocalText.Get("bajty"), LocalText.Get("bajtów")) : Size(bytes, includeExactBytes: false);
 
     private static Counts Removed(CleanupResult cleanup) =>
         cleanup.Drives.Aggregate(new Counts(), (sum, drive) => sum + drive.Removed);
 
     private static string CleanupStatus(CleanupResult cleanup, Issues? scanIssues) =>
-        cleanup.Issues.Count + (scanIssues?.Count ?? 0) == 0 ? "Czyszczenie zakończone." : "Czyszczenie zakończone z uwagami.";
+        cleanup.Issues.Count + (scanIssues?.Count ?? 0) == 0 ? LocalText.Get("Czyszczenie zakończone.") : LocalText.Get("Czyszczenie zakończone z uwagami.");
 
     private static string EmptyStatus(ScanResult scan) => scan.Issues.Count == 0
         ? NothingToRemove
-        : "Nie udało się sprawdzić wybranych miejsc.";
+        : LocalText.Get("Nie udało się sprawdzić wybranych miejsc.");
 
     public static InteractiveLocation[] InteractiveLocations(ScanResult scan) =>
         scan.Drives.Select((drive, index) => (drive, index)).Where(row => row.drive.Removable.HasEntries)
@@ -128,15 +128,15 @@ internal static class ReportText
             }).ToArray();
 
     public static string Describe(Counts counts) =>
-        $"pliki {counts.Files.ToString("N0", Polish)}, katalogi {counts.Folders.ToString("N0", Polish)}, rozmiar {Size(counts.Bytes)}";
+        LocalText.Format($"pliki {counts.Files.ToString("N0", DisplayCulture)}, katalogi {counts.Folders.ToString("N0", DisplayCulture)}, rozmiar {Size(counts.Bytes)}");
 
     private static string Quantity(long value, string singular, string few, string many)
     {
         long lastDigit = value % 10;
         long lastTwoDigits = value % 100;
         string noun = value == 1 ? singular
-            : lastDigit is >= 2 and <= 4 && lastTwoDigits is not (>= 12 and <= 14) ? few : many;
-        return $"{value.ToString("N0", Polish)} {noun}";
+            : !LocalText.IsEnglish && lastDigit is >= 2 and <= 4 && lastTwoDigits is not (>= 12 and <= 14) ? few : many;
+        return $"{value.ToString("N0", DisplayCulture)} {noun}";
     }
 
     private static string Size(long bytes, bool includeExactBytes = true)
@@ -150,17 +150,17 @@ internal static class ReportText
         }
 
         if (unit == 0)
-            return $"{bytes.ToString(Polish)} B";
+            return $"{bytes.ToString(DisplayCulture)} B";
 
-        string size = $"{value.ToString("0.##", Polish)} {Units[unit]}";
-        return includeExactBytes ? $"{size} ({bytes.ToString("N0", Polish)} bajtów)" : size;
+        string size = $"{value.ToString("0.##", DisplayCulture)} {Units[unit]}";
+        return includeExactBytes ? LocalText.Format($"{size} ({bytes.ToString("N0", DisplayCulture)} bajtów)") : size;
     }
 
     public static string Notes(Issues scanIssues, Issues cleanupIssues)
     {
         StringBuilder text = new();
-        AppendIssues(text, scanIssues, "Uwagi ze skanowania");
-        AppendIssues(text, cleanupIssues, "Uwagi z czyszczenia");
+        AppendIssues(text, scanIssues, LocalText.Get("Uwagi ze skanowania"));
+        AppendIssues(text, cleanupIssues, LocalText.Get("Uwagi z czyszczenia"));
         return text.ToString().Trim();
     }
 
@@ -169,7 +169,7 @@ internal static class ReportText
         if (issues.Count == 0)
             return;
 
-        text.AppendLine().AppendLine($"{title} ({issues.Count.ToString("N0", Polish)})");
+        text.AppendLine().AppendLine($"{title} ({issues.Count.ToString("N0", DisplayCulture)})");
         if (includeDetails)
         {
             foreach (string issue in issues.Details)

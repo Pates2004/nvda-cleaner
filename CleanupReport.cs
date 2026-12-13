@@ -18,18 +18,18 @@ internal sealed class CleanupReport(CleanupResult cleanup, Issues scanIssues, st
         try
         {
             SavedPath = await Task.Run(WriteReport);
-            Status = $"Raport zapisano w pliku {SavedPath}.";
+            Status = LocalText.Format($"Raport zapisano w pliku {SavedPath}.");
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
         {
-            Status = $"Nie udało się zapisać raportu. {error.Message}";
+            Status = LocalText.Format($"Nie udało się zapisać raportu. {LocalText.Error(error)}");
         }
     }
 
     private string WriteReport()
     {
         if (string.IsNullOrEmpty(directory))
-            throw new IOException("Windows nie udostępnił folderu Dokumenty.");
+            throw new IOException(LocalText.Get("Windows nie udostępnił folderu Dokumenty."));
 
         Directory.CreateDirectory(directory);
         string timestamp = completedAt.ToString("yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture);
@@ -42,20 +42,20 @@ internal sealed class CleanupReport(CleanupResult cleanup, Issues scanIssues, st
             {
                 ownsTemporary = true;
                 using StreamWriter writer = new(output);
-                writer.WriteLine($"Raport czyszczenia — {completedAt:yyyy-MM-dd HH:mm:ss zzz}");
+                writer.WriteLine(LocalText.Format($"Raport czyszczenia — {completedAt:yyyy-MM-dd HH:mm:ss zzz}"));
                 writer.WriteLine(ReportText.CleanupAnnouncement(cleanup, scanIssues));
                 writer.WriteLine();
                 writer.WriteLine(ReportText.Cleanup(cleanup, scanIssues).TrimEnd());
                 writer.WriteLine();
-                writer.WriteLine("Elementy usunięte trwale");
+                writer.WriteLine(LocalText.Get("Elementy usunięte trwale"));
                 if (cleanup.Details is not { Items.Count: > 0 } details)
-                    writer.WriteLine("Brak usuniętych elementów.");
+                    writer.WriteLine(LocalText.Get("Brak usuniętych elementów."));
                 else
                 {
                     foreach (RemovedItem item in details.Items)
                     {
-                        writer.WriteLine(item.IsDirectory ? $"Folder — {item.Path}"
-                            : $"Plik — {item.Path} — {item.Bytes} B");
+                        writer.WriteLine(item.IsDirectory ? LocalText.Format($"Folder — {item.Path}")
+                            : LocalText.Format($"Plik — {item.Path} — {item.Bytes} B"));
                     }
                 }
             }

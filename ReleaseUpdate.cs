@@ -7,7 +7,7 @@ using System.Text.RegularExpressions;
 
 namespace TrashCleaner;
 
-internal sealed record ReleasePackage(string Version, string Name, long Size, string Digest, Uri Url);
+internal sealed record ReleasePackage(string Version, string Name, long Size, string Digest, Uri Url, string Notes = "");
 
 internal static partial class ReleaseUpdate
 {
@@ -41,6 +41,11 @@ internal static partial class ReleaseUpdate
         request.Headers.Accept.ParseAdd("application/vnd.github+json");
         request.Headers.Add("X-GitHub-Api-Version", "2026-03-10");
         using HttpResponseMessage response = await Http.SendAsync(request, timeout.Token);
+        if (response.StatusCode == HttpStatusCode.TooManyRequests
+            || (response.StatusCode == HttpStatusCode.Forbidden
+                && response.Headers.TryGetValues("X-RateLimit-Remaining", out IEnumerable<string>? rate)
+                && rate.Contains("0")))
+            throw new HttpRequestException(LocalText.Get("GitHub chwilowo ograniczył liczbę zapytań. Spróbuj ponownie później."));
         response.EnsureSuccessStatusCode();
         using JsonDocument document = JsonDocument.Parse(await response.Content.ReadAsStreamAsync(timeout.Token));
         return FindPackage(document.RootElement, addon);
@@ -51,11 +56,16 @@ internal static partial class ReleaseUpdate
         string tag = release.GetProperty("tag_name").GetString() ?? "";
         if (!tag.StartsWith('v') || !IsVersion(tag[1..]) || release.GetProperty("draft").GetBoolean()
             || release.GetProperty("prerelease").GetBoolean())
-            throw new InvalidDataException("GitHub zwrócił nieprawidłowe wydanie.");
+            throw new InvalidDataException(LocalText.Get("GitHub zwrócił nieprawidłowe wydanie."));
 
         string version = tag[1..];
         if (Version.Parse(version) <= Version.Parse(CurrentVersion))
             return null;
+
+        string notes = release.TryGetProperty("body", out JsonElement body) && body.ValueKind == JsonValueKind.String
+            ? ReleaseNotes(body.GetString()!) : "";
+        if (notes.Length > 1200)
+            notes = notes[..1200].TrimEnd() + "…";
 
         string name = addon ? AddonName(version) : "trash-cleaner-windows-x64.zip";
         string url = $"https://github.com/{Repository}/releases/download/{tag}/{name}";
@@ -69,11 +79,25 @@ internal static partial class ReleaseUpdate
             if (result is not null || size is <= 0 or > MaxPackageBytes || !DigestFormat().IsMatch(digest)
                 || asset.GetProperty("state").GetString() != "uploaded"
                 || asset.GetProperty("browser_download_url").GetString() != url)
-                throw new InvalidDataException("GitHub zwrócił nieprawidłowe dane paczki.");
-            result = new(version, name, size, digest[7..], new Uri(url));
+                throw new InvalidDataException(LocalText.Get("GitHub zwrócił nieprawidłowe dane paczki."));
+            result = new(version, name, size, digest[7..], new Uri(url), notes);
         }
 
-        return result ?? throw new InvalidDataException($"W wydaniu {version} brakuje paczki {name}.");
+        return result ?? throw new InvalidDataException(LocalText.Format($"W wydaniu {version} brakuje paczki {name}."));
+    }
+
+    private static string ReleaseNotes(string body)
+    {
+        const string polish = "## Polski";
+        const string english = "## English";
+        string notes = body.ReplaceLineEndings("\n").Trim();
+        if (!notes.StartsWith(polish + "\n", StringComparison.Ordinal))
+            return notes;
+
+        int split = notes.IndexOf("\n" + english + "\n", StringComparison.Ordinal);
+        return (split < 0 ? notes[polish.Length..]
+            : LocalText.IsEnglish ? notes[(split + english.Length + 2)..]
+            : notes[polish.Length..split]).Trim();
     }
 
     public static async Task DownloadAsync(ReleasePackage package, string destination)
@@ -81,7 +105,7 @@ internal static partial class ReleaseUpdate
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(45));
         using HttpResponseMessage response = await OpenDownloadAsync(package.Url, timeout.Token);
         if (response.Content.Headers.ContentLength is long length && length != package.Size)
-            throw new InvalidDataException("Rozmiar paczki na serwerze różni się od opisu wydania.");
+            throw new InvalidDataException(LocalText.Get("Rozmiar paczki na serwerze różni się od opisu wydania."));
 
         await using Stream input = await response.Content.ReadAsStreamAsync(timeout.Token);
         await using FileStream output = new(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None);
@@ -93,12 +117,12 @@ internal static partial class ReleaseUpdate
         {
             received += read;
             if (received > package.Size)
-                throw new InvalidDataException("Paczka przekracza rozmiar podany na GitHubie.");
+                throw new InvalidDataException(LocalText.Get("Paczka przekracza rozmiar podany na GitHubie."));
             hash.AppendData(buffer.AsSpan(0, read));
             await output.WriteAsync(buffer.AsMemory(0, read), timeout.Token);
         }
         if (received != package.Size || !Convert.ToHexString(hash.GetHashAndReset()).Equals(package.Digest, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("Rozmiar lub suma SHA-256 paczki różni się od wydania na GitHubie.");
+            throw new InvalidDataException(LocalText.Get("Rozmiar lub suma SHA-256 paczki różni się od wydania na GitHubie."));
     }
 
     private static async Task<HttpResponseMessage> OpenDownloadAsync(Uri uri, CancellationToken token)
@@ -107,7 +131,7 @@ internal static partial class ReleaseUpdate
         {
             if (uri.Scheme != Uri.UriSchemeHttps || !uri.IsDefaultPort || uri.UserInfo.Length > 0
                 || uri.Host is not ("github.com" or "release-assets.githubusercontent.com"))
-                throw new InvalidDataException("Paczka została przekierowana poza serwery wydań GitHuba.");
+                throw new InvalidDataException(LocalText.Get("Paczka została przekierowana poza serwery wydań GitHuba."));
             HttpResponseMessage response = await Http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, token);
             if (response.StatusCode == HttpStatusCode.OK)
                 return response;
@@ -115,19 +139,19 @@ internal static partial class ReleaseUpdate
             {
                 if ((int)response.StatusCode is not (301 or 302 or 303 or 307 or 308)
                     || response.Headers.Location is not Uri location)
-                    throw new HttpRequestException($"Serwer paczki zwrócił HTTP {(int)response.StatusCode}.");
+                    throw new HttpRequestException(LocalText.Format($"Serwer paczki zwrócił HTTP {(int)response.StatusCode}."));
                 uri = new Uri(uri, location);
             }
         }
-        throw new HttpRequestException("Zbyt wiele przekierowań podczas pobierania paczki.");
+        throw new HttpRequestException(LocalText.Get("Zbyt wiele przekierowań podczas pobierania paczki."));
     }
 
     public static async Task<object> DownloadAddonAsync(string version, string digest)
     {
         ReleasePackage package = await CheckAsync(addon: true)
-            ?? throw new InvalidDataException("Aktualizacja nie jest już dostępna.");
+            ?? throw new InvalidDataException(LocalText.Get("Aktualizacja nie jest już dostępna."));
         if (package.Version != version || !package.Digest.Equals(digest, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("Wydanie zmieniło się od sprawdzenia. Sprawdź aktualizacje ponownie.");
+            throw new InvalidDataException(LocalText.Get("Wydanie zmieniło się od sprawdzenia. Sprawdź aktualizacje ponownie."));
 
         Guid token = Guid.NewGuid();
         string folder = AddonStage(token);
@@ -148,7 +172,7 @@ internal static partial class ReleaseUpdate
     public static void ArchiveAddon(string version, Guid token)
     {
         if (!IsVersion(version))
-            throw new InvalidDataException("Nieprawidłowy numer wersji dodatku.");
+            throw new InvalidDataException(LocalText.Get("Nieprawidłowy numer wersji dodatku."));
         string folder = AddonStage(token);
         UpdateStorage.RequireOrdinary(folder, directory: true);
         string file = Path.Combine(folder, AddonName(version));
@@ -166,11 +190,11 @@ internal static class UpdateStorage
     {
         FileAttributes attributes = File.GetAttributes(path);
         if (attributes.HasFlag(FileAttributes.ReparsePoint) || attributes.HasFlag(FileAttributes.Directory) != directory)
-            throw new IOException("Nieprawidłowy plik lub katalog aktualizacji.");
+            throw new IOException(LocalText.Get("Nieprawidłowy plik lub katalog aktualizacji."));
         for (string? parent = Path.GetDirectoryName(Path.GetFullPath(path)); parent is not null; parent = Path.GetDirectoryName(parent))
         {
             if (File.GetAttributes(parent).HasFlag(FileAttributes.ReparsePoint))
-                throw new IOException("Ścieżka aktualizacji zawiera dowiązanie.");
+                throw new IOException(LocalText.Get("Ścieżka aktualizacji zawiera dowiązanie."));
         }
     }
 

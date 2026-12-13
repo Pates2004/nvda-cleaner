@@ -18,11 +18,11 @@ Trash cleaner porządkuje wybrane foldery tymczasowe, pamięci podręczne i wła
 Obie paczki są w [wydaniach GitHub](https://github.com/Pates2004/trash-cleaner/releases).
 
 - **Aplikacja Windows.** Rozpakuj `trash-cleaner-windows-x64.zip` i uruchom `Trash cleaner.exe`. Zachowaj wszystkie rozpakowane pliki w jednym folderze.
-- **Dodatek NVDA.** Otwórz `trashCleaner-<wersja>.nvda-addon`, potwierdź instalację i uruchom ponownie NVDA. Ustawienia znajdziesz w kategorii **Trash cleaner**. Skróty możesz zmienić w **Zdarzeniach wejścia**. Obsługę kalendarza i raportu opisuje [pomoc dodatku](NvdaAddon/addon/doc/pl/readme.html).
+- **Dodatek NVDA.** Otwórz `trashCleaner-<wersja>.nvda-addon`, potwierdź instalację i uruchom ponownie NVDA. Ustawienia znajdziesz w kategorii **Trash cleaner**. Skróty możesz zmienić w **Zdarzeniach wejścia**. Pomoc jest dostępna [po polsku](NvdaAddon/addon/doc/pl/readme.html) i [po angielsku](NvdaAddon/addon/doc/en/readme.html).
 
 ## Aktualizacje
 
-W obu wersjach użyj przycisku **Sprawdź aktualizacje…** w ustawieniach. W aplikacji jest też **Narzędzia → Sprawdź aktualizacje…**. W NVDA wybierz **Narzędzia → Trash cleaner → Sprawdź aktualizacje…**. Obie wersje sprawdzają najnowsze stabilne wydanie na GitHubie. Pobranie wymaga potwierdzenia, a przed instalacją program sprawdza rozmiar i sumę SHA-256 paczki. Aplikacja uruchamia się ponownie po podmianie plików. Dodatek korzysta z instalatora NVDA i pyta o ponowne uruchomienie czytnika.
+W obu wersjach użyj przycisku **Sprawdź aktualizacje…** w ustawieniach. Obie wersje sprawdzają najnowsze stabilne wydanie na GitHubie. Pobranie wymaga potwierdzenia, a przed instalacją program sprawdza rozmiar i sumę SHA-256 paczki. Aplikacja uruchamia się ponownie po podmianie plików. Dodatek korzysta z instalatora NVDA i pyta o ponowne uruchomienie czytnika.
 
 W ustawieniach możesz wybrać sprawdzanie co godzinę, co 2–12 godzin, co dzień lub nigdy. Domyślnie obie wersje sprawdzają co godzinę, gdy są uruchomione. NVDA domyślnie sprawdza aktualizacje także przy uruchomieniu. Automatyczne sprawdzanie powiadamia o dostępnej wersji. Pobranie i instalację uruchamiasz samodzielnie.
 
@@ -60,9 +60,13 @@ Raport, np. `cleanupreport-2026-12-13_16-20-05.txt`, zawiera podsumowanie, list�
 
 W NVDA te opcje dotyczą czyszczenia z obu skrótów i zaplanowanych cykli. Gdy okno wyniku jest wyłączone, NVDA dalej odczytuje wyniki oraz informuje o zapisie raportu.
 
-Pod **Narzędzia → Ostatnie uwagi** w aplikacji i **Narzędzia → Trash cleaner → Ostatnie uwagi** w NVDA możesz odczytać szczegóły ostatniego czyszczenia w bieżącej sesji. Opcja **Zapisuj dziennik błędów w Dokumentach** jest domyślnie zaznaczona. Jeżeli wystąpią uwagi, oba programy dopisują szczegóły do pliku `Trashcleanererror.log`. Pozycja **Otwórz dziennik czyszczenia** otwiera plik w Notatniku. Domyślnie odznaczone pole **Pytaj o zapisanie dziennika błędów po czyszczeniu** pozwala potwierdzić zapis, gdy pojawiły się uwagi i dziennik nie został jeszcze zapisany. Aby zapisywać tylko po potwierdzeniu, odznacz automatyczny zapis dziennika.
+Przez przycisk **Ostatnie uwagi…** w ustawieniach aplikacji i dodatku możesz odczytać szczegóły ostatniego czyszczenia w bieżącej sesji. Opcja **Zapisuj dziennik błędów w Dokumentach** jest domyślnie zaznaczona. Jeżeli wystąpią uwagi, oba programy dopisują szczegóły do pliku `Trashcleanererror.log`. Pozycja **Otwórz dziennik czyszczenia** otwiera plik w Notatniku. Domyślnie odznaczone pole **Pytaj o zapisanie dziennika błędów po czyszczeniu** pozwala potwierdzić zapis, gdy pojawiły się uwagi i dziennik nie został jeszcze zapisany. Aby zapisywać tylko po potwierdzeniu, odznacz automatyczny zapis dziennika.
 
 Na listach czyszczenia dostępne są osobne ścieżki cache shaderów Chrome i Edge, w tym cache Dawn z profili przeglądarek i znane katalogi `GPUPersistentCache`. Są domyślnie odznaczone i czyszczone po zamknięciu odpowiedniej przeglądarki.
+
+## Podziękowania
+
+Updater provided by Proszczok. Przebieg aktualizacji z AudioHebla dostosowano do wydań Trash cleaner. [AudioHebel](https://github.com/proszczok2002/AudioHebel)
 
 ## Kompilacja ze źródeł
 

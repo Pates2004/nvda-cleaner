@@ -16,6 +16,7 @@
     <Compile Include="../../WindowsFiles.cs" />
     <Compile Include="../../WindowsFilePermissions.cs" />
     <Compile Include="../../ReportText.cs" />
+    <Compile Include="../../LocalText.cs" />
     <Compile Include="../../CleanupReport.cs" />
     <Compile Include="../../CleanupIssueLog.cs" />
     <Compile Include="../../ReleaseUpdate.cs" />
@@ -25,5 +26,6 @@
     <Compile Include="../../ApplicationCaches.cs" />
     <Compile Include="../../WindowsUpdateStatus.cs" />
     <EmbeddedResource Include="../../CleanupTargets.json" Link="CleanupTargets.json" />
+    <EmbeddedResource Include="../addon/locale/en/strings.json" LogicalName="TrashCleaner.English" />
   </ItemGroup>
 </Project>

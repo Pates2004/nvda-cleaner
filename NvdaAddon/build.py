@@ -12,7 +12,11 @@ PACKAGE_FILES = (
     "manifest.ini",
     "installTasks.py",
     "doc/pl/readme.html",
+    "doc/en/readme.html",
+    "locale/en/manifest.ini",
+    "locale/en/strings.json",
     "globalPlugins/trashCleaner/__init__.py",
+    "globalPlugins/trashCleaner/localization.py",
     "globalPlugins/trashCleaner/operation.py",
     "globalPlugins/trashCleaner/schedule.py",
 )

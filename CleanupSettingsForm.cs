@@ -141,7 +141,8 @@ internal sealed class CleanupSettingsForm : Form
             UpdateIntervalHours = ((UpdateFrequency)updateFrequency.SelectedItem!).Hours
         };
 
-    public CleanupSettingsForm(CleanupSelection selected, Func<IWin32Window, Task> checkForUpdates)
+    public CleanupSettingsForm(CleanupSelection selected, Func<IWin32Window, Task> checkForUpdates,
+        Action<IWin32Window> showNotes, Action<IWin32Window> openErrorLog, bool hasNotes)
     {
         Text = "Ustawienia Trash cleaner";
         StartPosition = FormStartPosition.CenterParent;
@@ -211,6 +212,11 @@ internal sealed class CleanupSettingsForm : Form
         Button checkUpdate = new() { Text = "Sprawdź akt&ualizacje…", AutoSize = true };
         checkUpdate.Click += async (_, _) => await checkForUpdates(this);
         layout.Controls.Add(ActionRow(updateFrequency, checkUpdate));
+        Button viewNotes = new() { Text = "Ostatnie &uwagi…", AutoSize = true, Enabled = hasNotes };
+        Button openLog = new() { Text = "Otwórz dziennik czy&szczenia", AutoSize = true };
+        viewNotes.Click += (_, _) => showNotes(this);
+        openLog.Click += (_, _) => openErrorLog(this);
+        layout.Controls.Add(ActionRow(viewNotes, openLog));
 
         Button selectAll = new() { Text = "&Zaznacz wszystkie", AutoSize = true };
         Button clearAll = new() { Text = "Od&znacz wszystkie", AutoSize = true };

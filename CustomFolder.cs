@@ -14,13 +14,13 @@ internal sealed record CustomFolder(string Id, string Path, string Mode, string?
         string.IsNullOrWhiteSpace(description) ? path : $"{description} — {path}";
 
     public static string ModeLabel(string mode) => mode == All
-        ? "Cała zawartość" : "Tylko zawartość podfolderów";
+        ? LocalText.Get("Cała zawartość") : LocalText.Get("Tylko zawartość podfolderów");
 
     public static CustomFolder Read(CustomFolder folder)
     {
         if (folder is null || folder.Id is not { Length: 39 } || !folder.Id.StartsWith("custom:", StringComparison.Ordinal)
             || !Guid.TryParseExact(folder.Id[7..], "N", out _) || folder.Mode is not (All or Folders))
-            throw new InvalidDataException("Nieprawidłowy wpis własnego katalogu.");
+            throw new InvalidDataException(LocalText.Get("Nieprawidłowy wpis własnego katalogu."));
 
         return folder with { Path = Normalize(folder.Path), Description = folder.Description?.Trim() };
     }
@@ -29,11 +29,11 @@ internal sealed record CustomFolder(string Id, string Path, string Mode, string?
     {
         if (path is not { Length: >= 4 } || !char.IsAsciiLetter(path[0]) || path[1] != ':'
             || path[2] is not ('\\' or '/') || path.AsSpan(2).ContainsAny(PathInvalidCharacters))
-            throw new InvalidDataException("Podaj pełną ścieżkę do folderu na lokalnym dysku.");
+            throw new InvalidDataException(LocalText.Get("Podaj pełną ścieżkę do folderu na lokalnym dysku."));
 
         string fullPath = System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(path));
         if (fullPath.Length <= 3 || fullPath.Length > 32760)
-            throw new InvalidDataException("Wybierz folder wewnątrz dysku.");
+            throw new InvalidDataException(LocalText.Get("Wybierz folder wewnątrz dysku."));
         return fullPath;
     }
 
@@ -69,7 +69,7 @@ internal sealed record CustomFolder(string Id, string Path, string Mode, string?
                 "Packages\\38833FF26BA1D.UnigramPreview_g9c9v27vpyspw\\LocalState",
                 "Packages\\TelegramFZ-LLC.Unigram_1vfw5zm9jmzqy\\LocalState" }
                 .Any(folder => Overlaps(path, System.IO.Path.Combine(local, folder))))
-            throw new IOException("Ten folder obejmuje dane chronione lub lokalizację obsługiwaną przez osobną opcję czyszczenia.");
+            throw new IOException(LocalText.Get("Ten folder obejmuje dane chronione lub lokalizację obsługiwaną przez osobną opcję czyszczenia."));
     }
 
     private static bool Overlaps(string path, string folder) => Inside(path, folder) || Inside(folder, path);

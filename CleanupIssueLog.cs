@@ -12,7 +12,7 @@ internal sealed class CleanupIssueLog(string notes, Func<string> directory, stri
     internal static string FilePath(string directory)
     {
         if (string.IsNullOrWhiteSpace(directory))
-            throw new IOException("Windows nie udostępnił folderu Dokumenty.");
+            throw new IOException(LocalText.Get("Windows nie udostępnił folderu Dokumenty."));
         return Path.Combine(directory, Name);
     }
 
@@ -33,11 +33,11 @@ internal sealed class CleanupIssueLog(string notes, Func<string> directory, stri
                 try
                 {
                     if (File.Exists(path) && File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint))
-                        throw new IOException("Plik dziennika jest dowiązaniem.");
+                        throw new IOException(LocalText.Get("Plik dziennika jest dowiązaniem."));
                     using (FileStream file = new(path, FileMode.Append, FileAccess.Write, FileShare.Read))
                         file.Write(entry);
                     saved = true;
-                    Status = "Uwagi zapisano w dzienniku czyszczenia w Dokumentach.";
+                    Status = LocalText.Get("Uwagi zapisano w dzienniku czyszczenia w Dokumentach.");
                     return;
                 }
                 catch (IOException error) when (attempt < 9 && (error.HResult & 0xFFFF) is 32 or 33)
@@ -48,7 +48,7 @@ internal sealed class CleanupIssueLog(string notes, Func<string> directory, stri
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
         {
-            Status = $"Nie udało się zapisać dziennika błędów. {error.Message}";
+            Status = LocalText.Format($"Nie udało się zapisać dziennika błędów. {LocalText.Error(error)}");
         }
     }
 }

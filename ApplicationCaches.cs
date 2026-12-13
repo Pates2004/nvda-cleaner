@@ -256,7 +256,7 @@ internal static partial class ApplicationCaches
         () =>
         {
             if (names.Any(processRunning))
-                throw new IOException($"Pominięto pamięć podręczną. {label} jest w użyciu.");
+                throw new IOException(LocalText.Format($"Pominięto pamięć podręczną. {label} jest w użyciu."));
         };
 
     private static bool IsProcessRunning(string name)
@@ -279,7 +279,7 @@ internal static partial class ApplicationCaches
             return;
         }
 
-        throw new IOException("Pominięto pamięć podręczną. Kodeksik ma rozpoczętą aktualizację.");
+        throw new IOException(LocalText.Get("Pominięto pamięć podręczną. Kodeksik ma rozpoczętą aktualizację."));
     }
 
     [GeneratedRegex(@"\A(?:Default|Profile [0-9]+|Guest Profile)\z", RegexOptions.CultureInvariant)]

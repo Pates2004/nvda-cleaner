@@ -50,7 +50,7 @@ internal static class CleanupTargets
     public static int DefaultAgeDays => Configuration.DefaultAgeDays;
 
     public static int ValidateAge(int days) => AgeOptions.Any(option => option.Days == days)
-        ? days : throw new InvalidDataException("Nieprawidłowy minimalny wiek plików.");
+        ? days : throw new InvalidDataException(LocalText.Get("Nieprawidłowy minimalny wiek plików."));
 
     public static HashSet<string> All() => Options.Select(option => option.Id).ToHashSet(StringComparer.Ordinal);
     public static HashSet<string> Defaults() => Options.Where(option => option.Default)
@@ -63,7 +63,7 @@ internal static class CleanupTargets
         if (customFolders is not null)
             available.UnionWith(customFolders.Select(folder => folder.Id));
         if (selected.Any(id => !available.Contains(id) && !IsLocationId(id)))
-            throw new InvalidDataException("W ustawieniach są nieznane pozycje czyszczenia.");
+            throw new InvalidDataException(LocalText.Get("W ustawieniach są nieznane pozycje czyszczenia."));
         return selected;
     }
 
@@ -76,13 +76,36 @@ internal static class CleanupTargets
         CustomFolder[] folders = values?.Select(CustomFolder.Read).ToArray() ?? [];
         if (folders.Select(folder => folder.Id).Distinct(StringComparer.Ordinal).Count() != folders.Length
             || folders.Select(folder => folder.Path).Distinct(StringComparer.OrdinalIgnoreCase).Count() != folders.Length)
-            throw new InvalidDataException("W ustawieniach są powtórzone własne katalogi.");
+            throw new InvalidDataException(LocalText.Get("W ustawieniach są powtórzone własne katalogi."));
         return folders;
     }
 
     private sealed record FactoryLocation(CleanupTarget Option, CleanupLocation Location);
 
-    public static CleanupTarget[] FactoryOptions() => FactoryLocations().Select(entry => entry.Option).ToArray();
+    public static CleanupTarget[] FactoryOptions()
+    {
+        CleanupTarget[] locations = FactoryLocations().Select(entry => entry.Option).ToArray();
+        HashSet<string> discovered = locations.SelectMany(option => option.Categories).ToHashSet(StringComparer.Ordinal);
+        string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        if (!Path.IsPathFullyQualified(local))
+            return locations;
+
+        Dictionary<string, string> browserPaths = new(StringComparer.Ordinal)
+        {
+            ["firefox"] = Path.Combine(local, "Mozilla", "Firefox", "Profiles"),
+            ["chrome"] = Path.Combine(local, "Google", "Chrome", "User Data"),
+            ["edge"] = Path.Combine(local, "Microsoft", "Edge", "User Data"),
+            ["thunderbird"] = Path.Combine(local, "Thunderbird", "Profiles"),
+            ["brave"] = Path.Combine(local, "BraveSoftware", "Brave-Browser", "User Data"),
+            ["vivaldi"] = Path.Combine(local, "Vivaldi", "User Data")
+        };
+        return [.. locations, .. Options
+            .Where(option => browserPaths.ContainsKey(option.Id) && !discovered.Contains(option.Id))
+            .Select(option => new CleanupTarget(option.Id, $"{option.Label} — {browserPaths[option.Id]}")
+            {
+                Categories = [option.Id]
+            })];
+    }
 
     public static CleanupSelection ForInteractive(CleanupSelection selection) => selection with
     {
@@ -241,6 +264,11 @@ internal static class CleanupTargets
     private static Catalog LoadCatalog()
     {
         using Stream schema = typeof(CleanupTargets).Assembly.GetManifestResourceStream("TrashCleaner.CleanupTargets.json")!;
-        return JsonSerializer.Deserialize<Catalog>(schema)!;
+        Catalog catalog = JsonSerializer.Deserialize<Catalog>(schema)!;
+        return catalog with
+        {
+            Targets = catalog.Targets.Select(option => option with { Label = LocalText.Get(option.Label) }).ToArray(),
+            AgeOptions = catalog.AgeOptions.Select(option => option with { Label = LocalText.Get(option.Label) }).ToArray()
+        };
     }
 }

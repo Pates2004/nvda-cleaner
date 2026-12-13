@@ -4,7 +4,8 @@ import subprocess
 from threading import Event, Lock, Thread
 from typing import Callable
 
-from .schedule import CustomFolder, ExcludedPath, Reporting, Selection, is_location_id
+from .localization import engine_environment, tr
+from .schedule import ALL_TARGETS, CustomFolder, ExcludedPath, Reporting, Selection, is_location_id
 
 
 def request_engine(executable: Path, argument: str, data=None, timeout=5):
@@ -12,12 +13,12 @@ def request_engine(executable: Path, argument: str, data=None, timeout=5):
         result = subprocess.run(
             [str(executable), argument], input=json.dumps(data) + "\n" if data is not None else "",
             capture_output=True, text=True, encoding="utf-8", creationflags=subprocess.CREATE_NO_WINDOW,
-            timeout=timeout,
+            timeout=timeout, env=engine_environment(),
         )
     except subprocess.TimeoutExpired as error:
-        raise ValueError("Upłynął czas oczekiwania na silnik czyszczenia.") from error
+        raise ValueError(tr("Upłynął czas oczekiwania na silnik czyszczenia.")) from error
     if result.returncode:
-        raise ValueError(result.stderr.strip() or "Silnik czyszczenia zgłosił błąd.")
+        raise ValueError(result.stderr.strip() or tr("Silnik czyszczenia zgłosił błąd."))
     return json.loads(result.stdout)
 
 
@@ -27,10 +28,11 @@ def validate_folder(executable: Path, folder: CustomFolder) -> str:
 
 def read_catalog(executable: Path):
     rows = request_engine(executable, "--catalog")
-    if not isinstance(rows, list) or not all(isinstance(row, dict) and is_location_id(row.get("Id"))
+    if not isinstance(rows, list) or not all(isinstance(row, dict)
+                                               and (is_location_id(row.get("Id")) or row.get("Id") in ALL_TARGETS)
                                                and isinstance(row.get("Label"), str)
                                                and isinstance(row.get("Categories"), list) for row in rows):
-        raise ValueError("Nie udało się odczytać fabrycznej listy.")
+        raise ValueError(tr("Nie udało się odczytać fabrycznej listy."))
     return [(row["Id"], row["Label"], tuple(row["Categories"])) for row in rows]
 
 
@@ -112,7 +114,7 @@ class Operation:
                     [str(self._executable), *args],
                     stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                     stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
-                    creationflags=subprocess.CREATE_NO_WINDOW,
+                    creationflags=subprocess.CREATE_NO_WINDOW, env=engine_environment(),
                 )
                 process = self._process
             with process:

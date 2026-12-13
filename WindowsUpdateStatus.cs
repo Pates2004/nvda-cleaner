@@ -31,7 +31,7 @@ internal static partial class WindowsUpdateStatus
             if (QueryServiceStatus(service, out ServiceStatus status) == 0)
                 throw new Win32Exception(Marshal.GetLastPInvokeError());
             if (status.CurrentState != stopped)
-                throw new IOException("Pominięto pobrane pakiety. Usługa aktualizacji, transferu lub instalacji jest aktywna.");
+                throw new IOException(LocalText.Get("Pominięto pobrane pakiety. Usługa aktualizacji, transferu lub instalacji jest aktywna."));
         }
     }
 

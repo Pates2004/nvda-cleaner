@@ -39,7 +39,7 @@ internal static class EngineProgram
             {
                 string[] query = ReadJson<string[]>(input);
                 if (query is not [string version, string digest])
-                    throw new InvalidDataException("Brak danych wydania dodatku.");
+                    throw new InvalidDataException(LocalText.Get("Brak danych wydania dodatku."));
                 Send(output, ReleaseUpdate.DownloadAddonAsync(version, digest).GetAwaiter().GetResult());
                 return 0;
             }
@@ -47,7 +47,7 @@ internal static class EngineProgram
             {
                 string[] query = ReadJson<string[]>(input);
                 if (query is not [string version, string token] || !Guid.TryParseExact(token, "N", out Guid id))
-                    throw new InvalidDataException("Brak danych pobranej paczki.");
+                    throw new InvalidDataException(LocalText.Get("Brak danych pobranej paczki."));
                 ReleaseUpdate.ArchiveAddon(version, id);
                 Send(output, new { Archived = true });
                 return 0;
@@ -81,14 +81,14 @@ internal static class EngineProgram
                 ["--targets", string ids, "--min-age", string age]
                     when int.TryParse(age, NumberStyles.None, CultureInfo.InvariantCulture, out int days)
                     => new(ParseTargets(ids), CleanupTargets.ValidateAge(days)),
-                _ => throw new InvalidDataException("Nieprawidłowy parametr miejsc czyszczenia.")
+                _ => throw new InvalidDataException(LocalText.Get("Nieprawidłowy parametr miejsc czyszczenia."))
             };
         }
         catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException
             or Win32Exception or JsonException or ArgumentException or HttpRequestException or OperationCanceledException
             or KeyNotFoundException or InvalidOperationException)
         {
-            errors.WriteLine(error.Message);
+            errors.WriteLine(LocalText.Error(error));
             return 2;
         }
 
@@ -98,7 +98,7 @@ internal static class EngineProgram
         }
         catch (Exception error) when (error is JsonException or InvalidDataException)
         {
-            errors.WriteLine(error.Message);
+            errors.WriteLine(LocalText.Error(error));
             return 2;
         }
     }
@@ -107,7 +107,7 @@ internal static class EngineProgram
     {
         CleanupRequest payload = ReadJson<CleanupRequest>(input);
         CustomFolder[] folders = CleanupTargets.ReadCustomFolders(payload.CustomFolders);
-        return new(CleanupTargets.Parse(payload.Targets ?? throw new InvalidDataException("Brak listy miejsc czyszczenia."), folders),
+        return new(CleanupTargets.Parse(payload.Targets ?? throw new InvalidDataException(LocalText.Get("Brak listy miejsc czyszczenia.")), folders),
             CleanupTargets.ValidateAge(payload.MinimumAgeDays))
         {
             CustomFolders = folders,
@@ -119,7 +119,7 @@ internal static class EngineProgram
 
     private static T ReadJson<T>(TextReader input) where T : class =>
         JsonSerializer.Deserialize<T>(input.ReadLine() ?? "", RequestOptions)
-        ?? throw new InvalidDataException("Brak danych czyszczenia.");
+        ?? throw new InvalidDataException(LocalText.Get("Brak danych czyszczenia."));
 
     private static HashSet<string> ParseTargets(string ids) =>
         CleanupTargets.Parse(ids.Split(',', StringSplitOptions.RemoveEmptyEntries));
@@ -165,7 +165,7 @@ internal static class EngineProgram
         catch (Exception error)
         {
             Issues issues = new();
-            issues.Add("Czyszczenie przerwane", error);
+            issues.Add(LocalText.Get("Czyszczenie przerwane"), error);
             cleanup = new([], issues);
         }
         DateTimeOffset completedAt = DateTimeOffset.Now;
@@ -174,7 +174,7 @@ internal static class EngineProgram
             report.SaveAsync().GetAwaiter().GetResult();
 
         string notes = ReportText.Notes(scan.Issues, cleanup.Issues);
-        CleanupIssueLog issueLog = new(notes, reportDirectory, "Dodatek NVDA", completedAt);
+        CleanupIssueLog issueLog = new(notes, reportDirectory, LocalText.Get("Dodatek NVDA"), completedAt);
         if (options.LogErrors)
             issueLog.Save();
 

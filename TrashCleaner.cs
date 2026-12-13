@@ -19,7 +19,7 @@ internal sealed class Issues
 
     public void Add(string path, string message) => Details.Add($"{path} — {message}");
 
-    public void Add(string path, Exception error) => Add(path, error.Message.TrimEnd());
+    public void Add(string path, Exception error) => Add(path, LocalText.Error(error).TrimEnd());
 }
 
 internal sealed class Entry(string name, Metadata metadata, bool canRemove)
@@ -47,7 +47,7 @@ internal sealed record ScanResult(List<DrivePlan> Drives, Issues Issues)
         foreach (int index in indices)
         {
             if (index < 0 || index >= Drives.Count || !Drives[index].Removable.HasEntries || !seen.Add(index))
-                throw new InvalidDataException("Wybór miejsc nie pasuje do zeskanowanego planu.");
+                throw new InvalidDataException(LocalText.Get("Wybór miejsc nie pasuje do zeskanowanego planu."));
             DrivePlan plan = Drives[index];
             selected.Add(plan);
             warnings.Details.AddRange(plan.ScanIssues.Details);
@@ -186,7 +186,7 @@ internal static class Cleaner
                     handle = OpenChild(frame.Handle, name, isDirectory);
                     Metadata metadata = ReadMetadata(handle);
                     if (metadata.IsDirectory != isDirectory)
-                        throw new IOException("Typ elementu zmienił się podczas sprawdzania.");
+                        throw new IOException(LocalText.Get("Typ elementu zmienił się podczas sprawdzania."));
 
                     // A separately selected nested location keeps its own scope and guards.
                     if (metadata.IsDirectory && (scannedRoots.Contains(metadata.Key) || reservedPaths.Contains(path)))
@@ -199,7 +199,7 @@ internal static class Cleaner
                     if (metadata.IsReparsePoint)
                     {
                         frame.Entry.CanRemove = false;
-                        issues.Add(path, "Pominięto dowiązanie lub inny punkt ponownej analizy.");
+                        issues.Add(path, LocalText.Get("Pominięto dowiązanie lub inny punkt ponownej analizy."));
                         continue;
                     }
 
@@ -344,7 +344,7 @@ internal static class Cleaner
             using SafeFileHandle handle = OpenForDelete(parent, entry.Name, entry.Metadata, repairPermissions);
             Metadata current = Verify(handle, entry.Metadata);
             if (requireSingleLink && current.LinkCount != 1)
-                throw new IOException("Element ma dowiązanie twarde. Pominięto go.");
+                throw new IOException(LocalText.Get("Element ma dowiązanie twarde. Pominięto go."));
             long? freedBytes = details?.EstimatedFreedBytes is not null && !current.IsDirectory && current.LinkCount == 1
                 ? TryReadAllocatedBytes(handle, current.Attributes) : 0;
             Delete(handle);
@@ -361,7 +361,7 @@ internal static class Cleaner
     {
         Metadata metadata = ReadMetadata(handle);
         if (metadata.IsReparsePoint)
-            throw new IOException("Pominięto dowiązanie lub inny punkt ponownej analizy.");
+            throw new IOException(LocalText.Get("Pominięto dowiązanie lub inny punkt ponownej analizy."));
         if (!metadata.IsDirectory)
             throw new Win32Exception(3);
 
@@ -372,7 +372,7 @@ internal static class Cleaner
     {
         Metadata current = ReadMetadata(handle);
         if (!current.Matches(expected))
-            throw new IOException("Element zmienił się od ostatniego skanowania. Pominięto go.");
+            throw new IOException(LocalText.Get("Element zmienił się od ostatniego skanowania. Pominięto go."));
         return current;
     }
 
@@ -397,7 +397,7 @@ internal static class Cleaner
                 {
                     Metadata current = OpenDirectoryInfo(Last);
                     if (expected is not null && !current.Matches(expected[index]))
-                        throw new IOException("Lokalizacja zmieniła się od skanowania. Pominięto ją.");
+                        throw new IOException(LocalText.Get("Lokalizacja zmieniła się od skanowania. Pominięto ją."));
                     Metadata[index] = current;
                     if (index < location.Components.Length)
                         handles.Add(OpenChild(Last, location.Components[index], directory: true, ignoreCase: true));
