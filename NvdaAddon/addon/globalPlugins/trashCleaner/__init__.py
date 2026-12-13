@@ -23,7 +23,7 @@ import wx
 from .operation import Operation, read_catalog, request_engine, validate_folder
 from .schedule import (
     AGES, ALL_TARGETS, DEFAULT_TARGETS, INTERVALS, MODES, NEVER, STARTUP, STATE_FILE, TARGETS,
-    CustomFolder, ExcludedPath, Reporting, Schedule, Selection, is_location_id,
+    UPDATE_FREQUENCIES, CustomFolder, ExcludedPath, Reporting, Schedule, Selection, UpdatePreferences, is_location_id,
 )
 
 
@@ -79,12 +79,32 @@ class TrashCleanerSettings(settingsDialogs.SettingsPanel):
         self.auto_save_report = wx.CheckBox(self, label="Zapisuj raport auto&matycznie")
         self.ask_to_save_report = wx.CheckBox(self, label="Pyta&j o zapisanie raportu po czyszczeniu")
         self.log_errors = wx.CheckBox(self, label="Zapisuj &dziennik błędów w Dokumentach")
+        self.ask_to_save_log = wx.CheckBox(self, label="Pytaj o zapisanie dziennika &błędów po czyszczeniu")
         for control, checked in ((self.show_summary, reporting.show_summary),
                                  (self.auto_save_report, reporting.auto_save),
                                  (self.ask_to_save_report, reporting.ask_to_save),
-                                 (self.log_errors, reporting.log_errors)):
+                                 (self.log_errors, reporting.log_errors),
+                                 (self.ask_to_save_log, reporting.ask_to_save_log)):
             control.SetValue(checked)
             helper.addItem(control)
+        self.repair_permissions = wx.CheckBox(self, label="Ponawiaj ręczne usuwanie własnych plików z &blokadą NTFS")
+        self.repair_permissions.SetValue(self.plugin.schedule.repair_permissions)
+        helper.addItem(self.repair_permissions)
+
+        updates = self.plugin.schedule.updates
+        self.update_frequency = helper.addLabeledControl(
+            "Automatyczne sprawdzanie a&ktualizacji", wx.Choice,
+            choices=[label for _, label in UPDATE_FREQUENCIES],
+        )
+        self.update_frequency.SetSelection(next(
+            index for index, (hours, _) in enumerate(UPDATE_FREQUENCIES) if hours == updates.hours
+        ))
+        self.update_on_startup = wx.CheckBox(self, label="Sprawdzaj aktualizacje przy &uruchomieniu NVDA")
+        self.update_on_startup.SetValue(updates.on_startup)
+        helper.addItem(self.update_on_startup)
+        update_button = wx.Button(self, label="Sprawdź aktuali&zacje…")
+        update_button.Bind(wx.EVT_BUTTON, lambda event: self.plugin._check_update(parent=wx.GetTopLevelParent(self)))
+        helper.addItem(update_button)
         self.update_actions()
 
     def catalog(self):
@@ -239,7 +259,10 @@ class TrashCleanerSettings(settingsDialogs.SettingsPanel):
                 self.read_selection(self.manual_controls), self.read_selection(self.automatic_controls),
                 tuple(self.custom), tuple(sorted(self.hidden)), self.exclusions,
                 Reporting(self.show_summary.GetValue(), self.auto_save_report.GetValue(),
-                          self.ask_to_save_report.GetValue(), self.log_errors.GetValue()),
+                          self.ask_to_save_report.GetValue(), self.log_errors.GetValue(), self.ask_to_save_log.GetValue()),
+                UpdatePreferences(UPDATE_FREQUENCIES[self.update_frequency.GetSelection()][0],
+                                  self.update_on_startup.GetValue()),
+                self.repair_permissions.GetValue(),
             )
         except OSError:
             log.exception("Trash cleaner could not save the schedule")
@@ -495,9 +518,73 @@ class ReportDialog(wx.Dialog):
         return self.ShowModal()
 
 
+class InteractiveCleanupDialog(wx.Dialog):
+    def __init__(self, parent, data, repair_permissions):
+        super().__init__(parent, title="Czyszczenie interaktywne", style=wx.DEFAULT_DIALOG_STYLE | wx.RESIZE_BORDER)
+        self.rows = data["Locations"]
+        layout = guiHelper.BoxSizerHelper(self, orientation=wx.VERTICAL)
+        message = ("Zaznacz miejsca, z których chcesz trwale usunąć pliki."
+                   if self.rows else "Brak rzeczy do usunięcia.")
+        if data["Issues"]:
+            message += f" Uwagi ze skanowania — {data['Issues']}."
+        if repair_permissions and data["CanRepairPermissions"]:
+            message += " Przy odmowie dostępu program może tymczasowo zdjąć zakaz usuwania z Twoich plików."
+        summary = wx.StaticText(self, label=message)
+        summary.Wrap(self.FromDIP(550))
+        layout.addItem(summary)
+        self.locations = layout.addLabeledControl(
+            "&Miejsca do usunięcia", wx.CheckListBox, choices=[item["Label"] for item in self.rows],
+            size=self.FromDIP(wx.Size(660, 240)), style=wx.LB_HSCROLL,
+        )
+        self.locations.Bind(wx.EVT_CHECKLISTBOX, lambda event: self._update_actions())
+
+        buttons = wx.BoxSizer(wx.HORIZONTAL)
+        select = wx.Button(self, label="&Zaznacz wszystkie")
+        clear = wx.Button(self, label="&Odznacz wszystkie")
+        self.remove = wx.Button(self, wx.ID_YES, "&Usuń wybrane")
+        cancel = wx.Button(self, wx.ID_CANCEL, "&Nie usuwaj")
+        select.Enable(bool(self.rows))
+        clear.Enable(bool(self.rows))
+        select.Bind(wx.EVT_BUTTON, lambda event: self._set_all(True))
+        clear.Bind(wx.EVT_BUTTON, lambda event: self._set_all(False))
+        self.remove.Bind(wx.EVT_BUTTON, lambda event: self.EndModal(wx.ID_YES))
+        cancel.Bind(wx.EVT_BUTTON, lambda event: self.EndModal(wx.ID_CANCEL))
+        for button in (select, clear, self.remove, cancel):
+            buttons.Add(button, flag=wx.RIGHT, border=6)
+        layout.addItem(buttons)
+        self.SetSizerAndFit(layout.sizer)
+        self.SetMinSize(self.FromDIP(wx.Size(530, 305)))
+        self.CentreOnParent()
+        self.SetEscapeId(wx.ID_CANCEL)
+        cancel.SetDefault()
+        self._set_all(True)
+        if self.rows:
+            self.locations.SetSelection(0)
+            self.locations.SetFocus()
+        else:
+            cancel.SetFocus()
+
+    def _set_all(self, checked):
+        for index in range(len(self.rows)):
+            self.locations.Check(index, checked)
+        self._update_actions()
+
+    def _update_actions(self):
+        self.remove.Enable(bool(self.locations.GetCheckedItems()))
+
+    def selected_locations(self):
+        return tuple(self.rows[index]["Index"] for index in self.locations.GetCheckedItems())
+
+    def show(self):
+        return self.ShowModal()
+
+
 class CleanupSummaryDialog(wx.Dialog):
-    def __init__(self, parent, message, can_save, status=None, ask=False):
-        super().__init__(parent, title="Zapis raportu" if ask else "Podsumowanie czyszczenia")
+    def __init__(self, parent, message, can_save, status=None, ask=False, issue_log=False):
+        title = "Podsumowanie czyszczenia"
+        if ask:
+            title = "Zapis dziennika błędów" if issue_log else "Zapis raportu"
+        super().__init__(parent, title=title)
         layout = wx.BoxSizer(wx.VERTICAL)
         self.summary = wx.StaticText(self, label=message)
         self.summary.Wrap(self.FromDIP(480))
@@ -510,7 +597,7 @@ class CleanupSummaryDialog(wx.Dialog):
         buttons = wx.BoxSizer(wx.HORIZONTAL)
         decline = wx.ID_NO if ask else wx.ID_OK
         self.ok = wx.Button(self, decline, "&Nie zapisuj" if ask else "OK")
-        self.save = wx.Button(self, wx.ID_SAVE, "Zapisz &raport")
+        self.save = wx.Button(self, wx.ID_SAVE, "Zapisz &dziennik" if issue_log else "Zapisz &raport")
         self.ok.Bind(wx.EVT_BUTTON, lambda event: self.EndModal(decline))
         self.save.Bind(wx.EVT_BUTTON, lambda event: self.EndModal(wx.ID_SAVE))
         self.save.Enable(can_save)
@@ -534,9 +621,14 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
         self._operation = None
         self._dialog = None
         self._error_reported = False
+        self._settings_error = False
         self._last_notes = ""
         self._updating = False
         self._update_installed = False
+        self._update_timer = None
+        self._update_parent = None
+        self._checking_in_background = False
+        self._announced_update = None
         self._menu_item = None
         self.schedule = Schedule(NEVER, manual=Selection(()), automatic=Selection(()))
         if not self._active:
@@ -545,6 +637,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
         try:
             self.schedule = Schedule.read(SCHEDULE_PATH)
         except (OSError, ValueError):
+            self._settings_error = True
             log.exception("Trash cleaner could not read the schedule")
             wx.CallAfter(self._report_schedule_error)
 
@@ -552,6 +645,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
         settingsDialogs.NVDASettingsDialog.categoryClasses.append(TrashCleanerSettings)
         core.postNvdaStartup.register(self._on_startup)
         wx.CallAfter(self._add_tools_menu)
+        self._arm_update_timer()
         wx.CallAfter(self._arm)
 
     def terminate(self):
@@ -561,8 +655,9 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
             settingsDialogs.NVDASettingsDialog.categoryClasses.remove(TrashCleanerSettings)
             TrashCleanerSettings.plugin = None
             self._stop_timer()
+            self._stop_update_timer()
             if self._menu_item is not None:
-                gui.mainFrame.sysTrayIcon.toolsMenu.Destroy(self._menu_item)
+                gui.mainFrame.sysTrayIcon.toolsMenu.DestroyItem(self._menu_item)
                 self._menu_item = None
             if self._operation is not None:
                 self._operation.stop()
@@ -614,7 +709,42 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
                 wx.CallAfter(callback, result, None)
         Thread(target=run, name="TrashCleanerUpdate", daemon=True).start()
 
-    def _check_update(self):
+    def _stop_update_timer(self):
+        if self._update_timer is not None:
+            self._update_timer.Stop()
+            self._update_timer = None
+
+    def _arm_update_timer(self):
+        self._stop_update_timer()
+        hours = self.schedule.updates.hours
+        if self._active and hours:
+            self._update_timer = wx.CallLater(hours * 3600000, self._on_update_timer)
+
+    def _on_update_timer(self):
+        self._update_timer = None
+        self._arm_update_timer()
+        self._check_update_in_background()
+
+    def _check_update_in_background(self):
+        if not self._active or self._update_installed or self._updating or self._checking_in_background:
+            return
+        self._checking_in_background = True
+        self._run_update_request("--check-addon-update", self._on_background_update)
+
+    def _on_background_update(self, result, error):
+        self._checking_in_background = False
+        if not self._active or self._updating or self._update_installed:
+            return
+        if error is not None:
+            log.debug("Trash cleaner could not check for updates automatically: %s", error)
+            return
+        package = result["Package"]
+        if package is not None and package["Version"] != self._announced_update:
+            self._announced_update = package["Version"]
+            ui.message(f"Dostępna jest aktualizacja Trash cleaner {self._announced_update}. "
+                       "Aby ją pobrać, wybierz Sprawdź aktualizacje.")
+
+    def _check_update(self, parent=None):
         if not self._active:
             return
         if self._update_installed:
@@ -624,6 +754,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
             ui.message("Trash cleaner jest w trakcie pracy.")
             return
         self._updating = True
+        self._update_parent = parent
         self._stop_timer()
         ui.message("Sprawdzanie aktualizacji Trash cleaner.")
         self._run_update_request("--check-addon-update", self._on_update_checked)
@@ -632,7 +763,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
         frame = gui.mainFrame
         frame.prePopup()
         try:
-            return gui.messageBox(message, "Aktualizacja Trash cleaner", style, frame)
+            return gui.messageBox(message, "Aktualizacja Trash cleaner", style, self._update_parent or frame)
         finally:
             frame.postPopup()
 
@@ -642,6 +773,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
             if error is not None:
                 self._update_message(f"Nie udało się dokończyć aktualizacji. {error}", wx.OK | wx.ICON_ERROR)
             self._arm()
+        self._update_parent = None
 
     def _on_update_checked(self, result, error):
         if not self._active:
@@ -684,7 +816,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
                 frame = gui.mainFrame
                 frame.prePopup()
                 try:
-                    self._update_installed = addonGui.installAddon(frame, path)
+                    self._update_installed = addonGui.installAddon(self._update_parent or frame, path)
                 finally:
                     frame.postPopup()
         except Exception as failure:
@@ -706,13 +838,21 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 
     def save_settings(self, key: str, manual: Selection, automatic: Selection,
                       custom: tuple[CustomFolder, ...] = (), hidden: tuple[str, ...] = (),
-                      exclusions: tuple[ExcludedPath, ...] = (), reporting: Reporting = Reporting()) -> None:
+                      exclusions: tuple[ExcludedPath, ...] = (), reporting: Reporting = Reporting(),
+                      updates: UpdatePreferences | None = None, repair_permissions: bool | None = None) -> None:
+        if updates is None:
+            updates = self.schedule.updates
+        if repair_permissions is None:
+            repair_permissions = self.schedule.repair_permissions
+        update_interval_changed = updates.hours != self.schedule.updates.hours
         interval_changed = key != self.schedule.key
         if interval_changed:
-            schedule = Schedule.starting_at(key, time.time(), manual, automatic, custom, hidden, exclusions, reporting)
+            schedule = Schedule.starting_at(key, time.time(), manual, automatic, custom, hidden, exclusions, reporting,
+                                            updates, repair_permissions)
         else:
             schedule = replace(self.schedule, manual=manual, automatic=automatic, custom=custom, hidden=hidden,
-                               exclusions=exclusions, reporting=reporting)
+                               exclusions=exclusions, reporting=reporting, updates=updates,
+                               repair_permissions=repair_permissions)
         if schedule == self.schedule:
             try:
                 if Schedule.read(SCHEDULE_PATH) == schedule:
@@ -721,6 +861,9 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
                 pass
         schedule.write(SCHEDULE_PATH)
         self.schedule = schedule
+        self._settings_error = False
+        if update_interval_changed:
+            self._arm_update_timer()
         if interval_changed or not automatic.targets:
             self._startup_pending = False
         self._arm()
@@ -732,6 +875,8 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
     def _on_startup(self) -> None:
         self._startup_pending = self.schedule.key == STARTUP and bool(self.schedule.automatic.targets)
         self._arm()
+        if self.schedule.updates.on_startup:
+            wx.CallAfter(self._check_update_in_background)
 
     def _stop_timer(self) -> None:
         if self._timer is not None:
@@ -762,7 +907,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
             next_schedule = Schedule.starting_at(
                 self.schedule.key, now, self.schedule.manual, self.schedule.automatic,
                 self.schedule.custom, self.schedule.hidden,
-                self.schedule.exclusions, self.schedule.reporting,
+                self.schedule.exclusions, self.schedule.reporting, self.schedule.updates, self.schedule.repair_permissions,
             )
             try:
                 next_schedule.write(SCHEDULE_PATH)
@@ -792,6 +937,14 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
     def script_cleanTrashNow(self, gesture):
         self._start("quick")
 
+    @script(
+        description="Otwiera czyszczenie interaktywne i pozwala wybrać zeskanowane miejsca.",
+        category=TITLE,
+        gesture="kb:control+NVDA+delete",
+    )
+    def script_interactiveCleanup(self, gesture):
+        self._start("interactive")
+
     def _start(self, mode: str) -> None:
         if not self._active:
             return
@@ -801,6 +954,13 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
             return
         self._stop_timer()
         selection = self.schedule.automatic if mode == "automatic" else self.schedule.manual
+        if mode == "interactive":
+            if self._settings_error:
+                ui.message("Sprawdź ustawienia Trash cleaner przed czyszczeniem interaktywnym.")
+                self._arm()
+                return
+            targets = ALL_TARGETS + tuple(folder.id for folder in self.schedule.custom)
+            selection = replace(selection, targets=targets)
         operation = Operation(
             mode, ENGINE, selection,
             lambda *args: wx.CallAfter(self._show_preview, *args),
@@ -810,21 +970,33 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
             exclusions=self.schedule.exclusions,
             hidden=self.schedule.hidden,
             reporting=self.schedule.reporting,
+            repair_permissions=self.schedule.repair_permissions,
         )
         self._operation = operation
         operation.start()
 
     def _show_preview(self, operation: Operation, data: dict) -> None:
         accepted = False
+        selected = ()
         frame = gui.mainFrame
         try:
             if not self._active or self._operation is not operation:
                 return
             frame.prePopup()
             try:
-                self._dialog = ReportDialog(frame, data["Summary"], data["Text"], data["CanClean"])
-                with self._dialog as dialog:
-                    accepted = dialog.show() == wx.ID_YES and data["CanClean"]
+                if operation.mode == "interactive":
+                    self._dialog = InteractiveCleanupDialog(frame, data, operation.repair_permissions)
+                    with self._dialog as dialog:
+                        if dialog.show() == wx.ID_YES:
+                            selected = dialog.selected_locations()
+                            accepted = bool(selected)
+                else:
+                    summary = data["Summary"]
+                    if operation.repair_permissions and data["CanRepairPermissions"]:
+                        summary += "\nPrzy odmowie dostępu program może tymczasowo zdjąć zakaz usuwania z Twoich plików."
+                    self._dialog = ReportDialog(frame, summary, data["Text"], data["CanClean"])
+                    with self._dialog as dialog:
+                        accepted = dialog.show() == wx.ID_YES and data["CanClean"]
             finally:
                 frame.postPopup()
         except Exception:
@@ -833,31 +1005,28 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
                 ui.message("Nie udało się otworzyć raportu Trash cleaner.")
         finally:
             self._dialog = None
-            operation.answer(accepted and self._active)
+            operation.answer(accepted and self._active, selected_locations=selected)
 
     def _show_completion(self, operation: Operation, result: dict) -> None:
-        save = False
+        save_report = False
+        save_log = False
         frame = gui.mainFrame
         try:
             if not self._active or self._operation is not operation:
                 return
             frame.prePopup()
             try:
-                if operation.reporting.show_summary:
+                if operation.reporting.show_summary and result["ReportAvailable"]:
                     self._dialog = CleanupSummaryDialog(frame, result["Summary"], result["CanSaveReport"],
                                                         result["ReportStatus"])
                     with self._dialog as dialog:
-                        save = dialog.ShowModal() == wx.ID_SAVE and result["CanSaveReport"]
+                        save_report = dialog.ShowModal() == wx.ID_SAVE and result["CanSaveReport"]
                     self._dialog = None
                     operation.presented_result = True
-                if self._active and operation.reporting.ask_to_save and result["CanSaveReport"] and not save:
-                    prompt = "Czy zapisać raport z czyszczenia w Dokumentach?"
-                    if not operation.presented_result:
-                        prompt = result["Summary"] + "\n\n" + prompt
-                    self._dialog = CleanupSummaryDialog(frame, prompt, can_save=True, ask=True)
-                    with self._dialog as dialog:
-                        save = dialog.ShowModal() == wx.ID_SAVE
-                    operation.presented_result = True
+                if self._active and operation.reporting.ask_to_save and result["CanSaveReport"] and not save_report:
+                    save_report = self._ask_to_save(frame, operation, result, issue_log=False)
+                if self._active and result["CanSaveLog"]:
+                    save_log = self._ask_to_save(frame, operation, result, issue_log=True)
             finally:
                 frame.postPopup()
         except Exception:
@@ -866,7 +1035,23 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
                 ui.message("Nie udało się otworzyć podsumowania Trash cleaner.")
         finally:
             self._dialog = None
-            operation.answer(save and self._active)
+            operation.answer(save_report and self._active, save_log=save_log and self._active)
+
+    def _ask_to_save(self, frame, operation, result, issue_log):
+        if issue_log:
+            prompt = "Czy zapisać uwagi w dzienniku błędów w Dokumentach?"
+            status = result["NotesStatus"]
+        else:
+            prompt = "Czy zapisać raport z czyszczenia w Dokumentach?"
+            status = result["ReportStatus"]
+        if not operation.presented_result:
+            prompt = result["Summary"] + "\n\n" + prompt
+        self._dialog = CleanupSummaryDialog(frame, prompt, can_save=True, status=status, ask=True, issue_log=issue_log)
+        with self._dialog as dialog:
+            accepted = dialog.ShowModal() == wx.ID_SAVE
+        self._dialog = None
+        operation.presented_result = True
+        return accepted
 
     def _on_finished(self, operation: Operation, result: dict | None, error: Exception | None) -> None:
         if not self._active or self._operation is not operation:

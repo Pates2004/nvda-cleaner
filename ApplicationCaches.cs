@@ -65,13 +65,9 @@ internal static partial class ApplicationCaches
 
         if (selected.Contains("firefox"))
         {
-            Action guard = WhenClosed("Firefox", processRunning, "firefox");
-            string profiles = Path.Combine(appData, "Mozilla", "Firefox", "Profiles");
-            foreach (string profile in DirectoryNames(profiles))
-            {
-                yield return CleanupTargets.Cache(profiles, [profile, "cache2", "entries"], guard);
-                yield return CleanupTargets.Cache(profiles, [profile, "cache2", "doomed"], guard);
-            }
+            foreach (CleanupLocation location in MozillaCache(Path.Combine(appData, "Mozilla", "Firefox", "Profiles"),
+                         WhenClosed("Firefox", processRunning, "firefox")))
+                yield return location;
         }
 
         if (selected.Contains("chrome"))
@@ -85,6 +81,52 @@ internal static partial class ApplicationCaches
         {
             foreach (var location in Chromium(Path.Combine(appData, "Microsoft", "Edge", "User Data"),
                          WhenClosed("Microsoft Edge", processRunning, "msedge")))
+                yield return location;
+        }
+
+        if (selected.Contains("thunderbird"))
+        {
+            Action guard = WhenClosed("Thunderbird", processRunning, "thunderbird");
+            foreach (CleanupLocation location in MozillaCache(Path.Combine(appData, "Thunderbird", "Profiles"), guard))
+                yield return location;
+
+            string packages = Path.Combine(appData, "Packages");
+            foreach (string package in DirectoryNames(packages).Where(name =>
+                         name.StartsWith("MozillaThunderbird.MZLA_", StringComparison.OrdinalIgnoreCase)))
+            {
+                string profiles = Path.Combine(packages, package, "LocalCache", "Local", "Thunderbird", "Profiles");
+                foreach (CleanupLocation location in MozillaCache(profiles, guard))
+                    yield return location;
+            }
+        }
+
+        foreach ((string category, string product) in new[] { ("opera", "Opera Stable"), ("operaGx", "Opera GX Stable") })
+        {
+            if (!selected.Contains(category))
+                continue;
+            Action guard = WhenClosed(product, processRunning, "opera", "opera_gx");
+            foreach (string? appRoot in new[] { appData, roamingData })
+            {
+                if (string.IsNullOrEmpty(appRoot))
+                    continue;
+                string productRoot = Path.Combine(appRoot, "Opera Software", product);
+                foreach (CleanupLocation location in ChromiumCache(productRoot, guard, includeLegacy: true)
+                    .Concat(Chromium(productRoot, guard, includeLegacy: true)))
+                    yield return location;
+            }
+        }
+
+        if (selected.Contains("brave"))
+        {
+            foreach (CleanupLocation location in Chromium(Path.Combine(appData, "BraveSoftware", "Brave-Browser", "User Data"),
+                         WhenClosed("Brave", processRunning, "brave"), includeLegacy: true))
+                yield return location;
+        }
+
+        if (selected.Contains("vivaldi"))
+        {
+            foreach (CleanupLocation location in Chromium(Path.Combine(appData, "Vivaldi", "User Data"),
+                         WhenClosed("Vivaldi", processRunning, "vivaldi"), includeLegacy: true))
                 yield return location;
         }
 
@@ -154,18 +196,27 @@ internal static partial class ApplicationCaches
         }
     }
 
-    private static IEnumerable<CleanupLocation> Chromium(string profiles, Action guard)
+    private static IEnumerable<CleanupLocation> MozillaCache(string profiles, Action guard)
+    {
+        foreach (string profile in DirectoryNames(profiles))
+        {
+            yield return CleanupTargets.Cache(profiles, [profile, "cache2", "entries"], guard);
+            yield return CleanupTargets.Cache(profiles, [profile, "cache2", "doomed"], guard);
+        }
+    }
+
+    private static IEnumerable<CleanupLocation> Chromium(string profiles, Action guard, bool includeLegacy = false)
     {
         foreach (string profile in DirectoryNames(profiles).Where(name => ChromiumProfile().IsMatch(name)))
         {
-            foreach (CleanupLocation location in ChromiumCache(Path.Combine(profiles, profile), guard))
+            foreach (CleanupLocation location in ChromiumCache(Path.Combine(profiles, profile), guard, includeLegacy))
                 yield return location;
         }
     }
 
-    private static IEnumerable<CleanupLocation> ChromiumCache(string profile, Action guard)
+    private static IEnumerable<CleanupLocation> ChromiumCache(string profile, Action guard, bool includeLegacy = false)
     {
-        yield return CleanupTargets.Cache(profile, ["Cache", "Cache_Data"], guard);
+        yield return CleanupTargets.Cache(profile, includeLegacy ? ["Cache"] : ["Cache", "Cache_Data"], guard);
         yield return CleanupTargets.Cache(profile, ["Code Cache"], guard);
         yield return CleanupTargets.Cache(profile, ["GPUCache"], guard);
     }

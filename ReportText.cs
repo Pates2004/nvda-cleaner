@@ -3,6 +3,8 @@ using System.Text;
 
 namespace TrashCleaner;
 
+internal sealed record InteractiveLocation(int Index, string Label);
+
 internal static class ReportText
 {
     private static readonly CultureInfo Polish = CultureInfo.GetCultureInfo("pl-PL");
@@ -115,6 +117,15 @@ internal static class ReportText
     private static string EmptyStatus(ScanResult scan) => scan.Issues.Count == 0
         ? NothingToRemove
         : "Nie udało się sprawdzić wybranych miejsc.";
+
+    public static InteractiveLocation[] InteractiveLocations(ScanResult scan) =>
+        scan.Drives.Select((drive, index) => (drive, index)).Where(row => row.drive.Removable.HasEntries)
+            .Select(row =>
+            {
+                string description = row.drive.Location.Description ?? "";
+                string name = string.IsNullOrWhiteSpace(description) ? row.drive.Path : $"{description} — {row.drive.Path}";
+                return new InteractiveLocation(row.index, $"{name} — {Size(row.drive.Removable.Bytes, includeExactBytes: false)}");
+            }).ToArray();
 
     public static string Describe(Counts counts) =>
         $"pliki {counts.Files.ToString("N0", Polish)}, katalogi {counts.Folders.ToString("N0", Polish)}, rozmiar {Size(counts.Bytes)}";

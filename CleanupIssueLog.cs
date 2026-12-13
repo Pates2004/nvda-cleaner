@@ -2,9 +2,12 @@ using System.Text;
 
 namespace TrashCleaner;
 
-internal static class CleanupIssueLog
+internal sealed class CleanupIssueLog(string notes, Func<string> directory, string source, DateTimeOffset completedAt)
 {
-    internal const string Name = "Trashcleanererror.log";
+    private const string Name = "Trashcleanererror.log";
+    public bool CanSave => !saved && notes.Length > 0;
+    public string? Status { get; private set; }
+    private bool saved;
 
     internal static string FilePath(string directory)
     {
@@ -13,10 +16,10 @@ internal static class CleanupIssueLog
         return Path.Combine(directory, Name);
     }
 
-    internal static string? Append(string notes, bool enabled, Func<string> directory, string source)
+    public void Save()
     {
-        if (!enabled || notes.Length == 0)
-            return null;
+        if (!CanSave)
+            return;
 
         try
         {
@@ -24,16 +27,18 @@ internal static class CleanupIssueLog
             string path = FilePath(folder);
             Directory.CreateDirectory(folder);
             byte[] entry = Encoding.UTF8.GetBytes(
-                $"[{DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss zzz}] {source}{Environment.NewLine}{notes}{Environment.NewLine}{Environment.NewLine}");
+                $"[{completedAt:yyyy-MM-dd HH:mm:ss zzz}] {source}{Environment.NewLine}{notes}{Environment.NewLine}{Environment.NewLine}");
             for (int attempt = 0; ; attempt++)
             {
                 try
                 {
                     if (File.Exists(path) && File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint))
                         throw new IOException("Plik dziennika jest dowiązaniem.");
-                    using FileStream file = new(path, FileMode.Append, FileAccess.Write, FileShare.Read);
-                    file.Write(entry);
-                    return "Uwagi zapisano w dzienniku czyszczenia w Dokumentach.";
+                    using (FileStream file = new(path, FileMode.Append, FileAccess.Write, FileShare.Read))
+                        file.Write(entry);
+                    saved = true;
+                    Status = "Uwagi zapisano w dzienniku czyszczenia w Dokumentach.";
+                    return;
                 }
                 catch (IOException error) when (attempt < 9 && (error.HResult & 0xFFFF) is 32 or 33)
                 {
@@ -43,7 +48,7 @@ internal static class CleanupIssueLog
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
         {
-            return $"Nie udało się zapisać dziennika błędów. {error.Message}";
+            Status = $"Nie udało się zapisać dziennika błędów. {error.Message}";
         }
     }
 }

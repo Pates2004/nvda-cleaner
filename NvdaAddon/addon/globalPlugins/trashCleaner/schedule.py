@@ -174,6 +174,7 @@ class Reporting:
     auto_save: bool = False
     ask_to_save: bool = False
     log_errors: bool = True
+    ask_to_save_log: bool = False
 
     @property
     def enabled(self) -> bool:
@@ -184,14 +185,39 @@ class Reporting:
         if not isinstance(data, dict):
             raise ValueError("Invalid report settings")
         options = [data.get(key, False) for key in ("showSummary", "autoSave", "askToSave")]
-        options.append(data.get("logErrors", True))
+        options.extend((data.get("logErrors", True), data.get("askToSaveLog", False)))
         if any(type(value) is not bool for value in options):
             raise ValueError("Invalid report option")
         return cls(*options)
 
     def to_json(self) -> dict:
         return {"showSummary": self.show_summary, "autoSave": self.auto_save, "askToSave": self.ask_to_save,
-                "logErrors": self.log_errors}
+                "logErrors": self.log_errors, "askToSaveLog": self.ask_to_save_log}
+
+
+UPDATE_FREQUENCIES = (
+    (0, "Nigdy"), (1, "Co godzinę"), (2, "Co 2 godziny"), (3, "Co 3 godziny"), (4, "Co 4 godziny"),
+    *((hours, f"Co {hours} godzin") for hours in range(5, 13)), (24, "Co 1 dzień"),
+)
+
+
+@dataclass(frozen=True)
+class UpdatePreferences:
+    hours: int = 1
+    on_startup: bool = True
+
+    @classmethod
+    def read(cls, data) -> "UpdatePreferences":
+        if not isinstance(data, dict):
+            raise ValueError("Invalid update settings")
+        hours = data.get("hours", 1)
+        on_startup = data.get("onStartup", True)
+        if (type(hours) is not int or hours not in dict(UPDATE_FREQUENCIES) or type(on_startup) is not bool):
+            raise ValueError("Invalid update option")
+        return cls(hours, on_startup)
+
+    def to_json(self) -> dict:
+        return {"hours": self.hours, "onStartup": self.on_startup}
 
 
 @dataclass(frozen=True)
@@ -204,13 +230,17 @@ class Schedule:
     hidden: tuple[str, ...] = ()
     exclusions: tuple[ExcludedPath, ...] = ()
     reporting: Reporting = Reporting()
+    updates: UpdatePreferences = UpdatePreferences()
+    repair_permissions: bool = False
 
     @classmethod
     def starting_at(cls, key: str, now: float,
                     manual: Selection, automatic: Selection,
                     custom: tuple[CustomFolder, ...] = (), hidden: tuple[str, ...] = (),
-                    exclusions: tuple[ExcludedPath, ...] = (), reporting: Reporting = Reporting()) -> "Schedule":
-        return cls(key, BY_KEY[key].after(now), manual, automatic, custom, hidden, exclusions, reporting)
+                    exclusions: tuple[ExcludedPath, ...] = (), reporting: Reporting = Reporting(),
+                    updates: UpdatePreferences = UpdatePreferences(), repair_permissions: bool = False) -> "Schedule":
+        return cls(key, BY_KEY[key].after(now), manual, automatic, custom, hidden, exclusions, reporting,
+                   updates, repair_permissions)
 
     @classmethod
     def read(cls, path: Path) -> "Schedule":
@@ -243,11 +273,15 @@ class Schedule:
         automatic = Selection(tuple(key for key in automatic.targets if key not in hidden), automatic.age_days)
         exclusions = read_exclusions(data.get("exclusions", []))
         reporting = Reporting.read(data.get("reporting", {}))
+        updates = UpdatePreferences.read(data.get("updates", {}))
+        repair = data.get("repairPermissions", False)
+        if type(repair) is not bool:
+            raise ValueError("Invalid NTFS permission option")
         if key in (STARTUP, NEVER):
             due = None
         elif type(due) not in (int, float) or not 0 < due < 253402300800 or not math.isfinite(due):
             raise ValueError("Invalid schedule deadline")
-        return cls(key, due, manual, automatic, custom, hidden, exclusions, reporting)
+        return cls(key, due, manual, automatic, custom, hidden, exclusions, reporting, updates, repair)
 
     def write(self, path: Path) -> None:
         temporary = None
@@ -263,6 +297,8 @@ class Schedule:
                     "hiddenTargets": self.hidden,
                     "exclusions": [item.to_json() for item in self.exclusions],
                     "reporting": self.reporting.to_json(),
+                    "updates": self.updates.to_json(),
+                    "repairPermissions": self.repair_permissions,
                 }, file)
             os.replace(temporary, path)
         finally:

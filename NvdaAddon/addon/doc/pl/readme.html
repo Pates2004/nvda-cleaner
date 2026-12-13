@@ -12,8 +12,9 @@
   <ul>
     <li><kbd>NVDA+Delete</kbd> otwiera okno z łącznym podsumowaniem. Pole raportu zawiera wyniki dla każdej lokalizacji i wszystkie uwagi. Użyj Tab, aby przejść między raportem i przyciskami, oraz strzałek, aby czytać szczegóły. Wybierz <strong>Usuń trwale</strong>, aby wyczyścić wskazaną zawartość, lub <strong>Nie usuwaj</strong>, aby zamknąć okno.</li>
     <li><kbd>NVDA+Shift+Delete</kbd> czyści od razu. NVDA odczytuje ten sam krótki wynik co po automatycznym cyklu, czyli liczbę usuniętych plików, folderów i rozmiar danych.</li>
+    <li><kbd>Ctrl+NVDA+Delete</kbd> otwiera <strong>Czyszczenie interaktywne</strong>. Lista podaje opisy, ścieżki i rozmiar danych do usunięcia w dostępnych miejscach. Wszystkie znalezione pozycje są początkowo zaznaczone. Zmień zaznaczenie spacją lub przyciskami <strong>Zaznacz wszystkie</strong> i <strong>Odznacz wszystkie</strong>, a następnie wybierz <strong>Usuń wybrane</strong>. Obowiązują wyjątki, próg wieku dla skrótów i dotychczasowe ustawienia raportowania.</li>
   </ul>
-  <p>Oba skróty można zmienić w <strong>Preferencje → Zdarzenia wejścia → Trash cleaner</strong>.</p>
+  <p>Skróty można zmienić w <strong>Preferencje → Zdarzenia wejścia → Trash cleaner</strong>.</p>
   <h2>Automatyczne czyszczenie</h2>
   <p>Domyślnie automatyczne czyszczenie jest ustawione na <strong>Nigdy</strong>. W <strong>Preferencje → Ustawienia → Trash cleaner</strong> możesz wybrać interwał albo czyszczenie przy każdym uruchomieniu NVDA. Tryb uruchomieniowy zadziała od następnego startu NVDA.</p>
   <p>Dodatek pamięta kolejny termin między uruchomieniami. Jeśli podczas przerwy w działaniu NVDA minie termin, po uruchomieniu dodatek wykona jedno czyszczenie i ustali nowy termin. Okresy miesięczne i rok są liczone według kalendarza. Po automatycznym cyklu NVDA odczytuje liczbę usuniętych plików, folderów i ich rozmiar.</p>
@@ -27,7 +28,7 @@
     <li><code>D3DSCache</code>, pamięć podręczna shaderów DirectX użytkownika</li>
     <li>Archiwa raportów o błędach Windows w katalogu użytkownika i ProgramData</li>
     <li>Rozpoznane kopie multimediów Unigrama i pamięć podręczna Kodeksika</li>
-    <li>Pamięci podręczne Firefoksa, Chrome, Edge i przeglądarki Steam</li>
+    <li>Pamięci podręczne Firefoksa, Chrome, Edge, Opery, Opery GX, Thunderbirda, Brave, Vivaldiego i przeglądarki Steam</li>
     <li>Pamięć shaderów AMD oraz pamięci podręczne pip i npm</li>
   </ul>
   <p>Dla każdej listy możesz wybrać osobny minimalny wiek elementów w Temp i cache. Wiek liczy się od utworzenia i ostatniej modyfikacji. Domyślnie wynosi 7 dni. Pozycja <strong>Bez progu wieku</strong> uwzględnia świeże elementy, a <code>work\Trash</code> działa bez progu.</p>
@@ -46,6 +47,7 @@
   <p>Wybierz <strong>Wyjątki…</strong>, a następnie <strong>Dodaj wyjątek…</strong>. Wpisz ścieżkę pliku lub folderu albo wskaż go przez <strong>Przeglądaj…</strong>.
     Wykluczony folder zachowuje całą zawartość. Wyjątki są wspólne dla skrótów i automatu.</p>
   <p>Do własnych folderów i wyjątków można dodać opcjonalny <strong>Opis</strong>. Wyświetla się przed ścieżką. Użyj <strong>Edytuj folder…</strong> lub <strong>Edytuj wyjątek…</strong>, aby zmienić opis istniejącej pozycji.</p>
+  <p>Opcja <strong>Ponawiaj ręczne usuwanie własnych plików z blokadą NTFS</strong> pozwala po potwierdzeniu <kbd>NVDA+Delete</kbd> usunąć własny plik z jawną odmową usuwania dla bieżącego konta. Działa w <code>work\Trash</code> i we własnych folderach. Uprawnienia są przywracane przed usunięciem. Program pomija pliki z więcej niż jednym dowiązaniem twardym.</p>
   <h2>Podsumowanie i pliki raportów</h2>
   <p>W ustawieniach są trzy domyślnie odznaczone pola wyboru. Działają przy czyszczeniu skrótami oraz w cyklach automatycznych.</p>
   <ul>
@@ -55,8 +57,10 @@
   </ul>
   <p>Przykładowa nazwa to <code>cleanupreport-2026-12-13_16-20-05.txt</code>. Raport zawiera podsumowanie, dokładne ścieżki trwale usuniętych elementów i uwagi.</p>
   <p>Menu <strong>Narzędzia → Trash cleaner → Ostatnie uwagi</strong> pokazuje szczegóły ostatniego czyszczenia. Domyślnie zaznaczona opcja <strong>Zapisuj dziennik błędów w Dokumentach</strong> zapisuje uwagi w pliku <code>Trashcleanererror.log</code>. W tym samym menu wybierz <strong>Otwórz dziennik czyszczenia</strong>, aby otworzyć plik w Notatniku.</p>
+  <p>Domyślnie odznaczone pole <strong>Pytaj o zapisanie dziennika błędów po czyszczeniu</strong> działa przy obu skrótach i cyklach automatycznych. Pytanie pojawia się, gdy są uwagi oczekujące na zapis. Aby zapisywać tylko po potwierdzeniu, odznacz automatyczny zapis dziennika. Pytanie o raport TXT jest oddzielne.</p>
   <h2>Aktualizacje</h2>
-  <p>W menu <strong>Narzędzia → Trash cleaner → Sprawdź aktualizacje…</strong> możesz sprawdzić najnowsze stabilne wydanie na GitHubie. Przed pobraniem dodatek pyta o zgodę, a rozmiar i suma SHA-256 są sprawdzane przed przekazaniem paczki do instalatora NVDA. Po instalacji pojawia się pytanie o restart NVDA.</p>
+  <p>Przyciskiem <strong>Sprawdź aktualizacje…</strong> w ustawieniach lub z menu <strong>Narzędzia → Trash cleaner → Sprawdź aktualizacje…</strong> możesz sprawdzić najnowsze stabilne wydanie na GitHubie. Przed pobraniem dodatek pyta o zgodę, a rozmiar i suma SHA-256 są sprawdzane przed przekazaniem paczki do instalatora NVDA. Po instalacji pojawia się pytanie o restart NVDA.</p>
+  <p>Domyślnie NVDA sprawdza aktualizacje przy uruchomieniu oraz co godzinę. W ustawieniach możesz wyłączyć sprawdzanie przy uruchomieniu i zmienić interwał na 2–12 godzin, dobę lub <strong>Nigdy</strong>. Automatyczne sprawdzanie powiadamia o wersji dostępnej do pobrania.</p>
   <p>Przy aktualizacji dotychczasowe zaznaczenia są zachowywane. Nowe pozycje fabryczne można zaznaczyć osobno.</p>
 </body>
 </html>

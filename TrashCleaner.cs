@@ -34,8 +34,28 @@ internal sealed record DrivePlan(
     CleanupLocation Location, Metadata[] Anchors, Entry Root, Counts Total, Counts Removable)
 {
     public string Path => Location.Path;
+    public Issues ScanIssues { get; init; } = new();
 }
-internal sealed record ScanResult(List<DrivePlan> Drives, Issues Issues);
+
+internal sealed record ScanResult(List<DrivePlan> Drives, Issues Issues)
+{
+    public ScanResult SelectLocations(IEnumerable<int> indices)
+    {
+        HashSet<int> seen = [];
+        List<DrivePlan> selected = [];
+        Issues warnings = new();
+        foreach (int index in indices)
+        {
+            if (index < 0 || index >= Drives.Count || !Drives[index].Removable.HasEntries || !seen.Add(index))
+                throw new InvalidDataException("Wybór miejsc nie pasuje do zeskanowanego planu.");
+            DrivePlan plan = Drives[index];
+            selected.Add(plan);
+            warnings.Details.AddRange(plan.ScanIssues.Details);
+        }
+
+        return new(selected, warnings);
+    }
+}
 internal sealed record CleanupResult(List<(string Path, Counts Removed)> Drives, Issues Issues)
 {
     public CleanupDetails? Details { get; init; }
@@ -88,6 +108,7 @@ internal static class Cleaner
 
         foreach (var (location, anchors) in roots)
         {
+            Issues locationIssues = new();
             try
             {
                 using DirectoryChain chain = new(location, anchors);
@@ -97,8 +118,8 @@ internal static class Cleaner
                     continue;
                 location.EnsureAvailable?.Invoke();
                 Entry root = new(location.Components[^1], anchors[^1], canRemove: false);
-                (Counts total, Counts removable) = ScanTree(root, chain.Last, location, physical, scannedRoots, reservedPaths, issues);
-                drives.Add(new(location, chain.Metadata, root, total, removable));
+                (Counts total, Counts removable) = ScanTree(root, chain.Last, location, physical, scannedRoots, reservedPaths, locationIssues);
+                drives.Add(new(location, chain.Metadata, root, total, removable) { ScanIssues = locationIssues });
             }
             catch (Win32Exception error) when (IsMissing(error) || error.NativeErrorCode == 21)
             {
@@ -106,7 +127,11 @@ internal static class Cleaner
             }
             catch (Exception error) when (IsFileError(error))
             {
-                issues.Add(location.Path, error);
+                locationIssues.Add(location.Path, error);
+            }
+            finally
+            {
+                issues.Details.AddRange(locationIssues.Details);
             }
         }
 
@@ -219,11 +244,15 @@ internal static class Cleaner
         return (total.Counts, removable.Counts);
     }
 
-    public static CleanupResult Clean(ScanResult scan) => CleanCore(scan, details: null);
+    public static CleanupResult Clean(ScanResult scan) => Clean(scan, repairPermissions: false);
 
-    public static CleanupResult CleanWithDetails(ScanResult scan) => CleanCore(scan, new());
+    internal static CleanupResult Clean(ScanResult scan, bool repairPermissions) => CleanCore(scan, null, repairPermissions);
 
-    private static CleanupResult CleanCore(ScanResult scan, CleanupDetails? details)
+    public static CleanupResult CleanWithDetails(ScanResult scan) => CleanWithDetails(scan, repairPermissions: false);
+
+    internal static CleanupResult CleanWithDetails(ScanResult scan, bool repairPermissions) => CleanCore(scan, new(), repairPermissions);
+
+    private static CleanupResult CleanCore(ScanResult scan, CleanupDetails? details, bool repairPermissions)
     {
         Issues issues = new();
         List<(string Path, Counts Removed)> drives = [];
@@ -234,7 +263,7 @@ internal static class Cleaner
             {
                 plan.Location.EnsureAvailable?.Invoke();
                 using DirectoryChain chain = new(plan.Location, plan.Anchors);
-                CleanTree(plan, chain.Last, removed, issues, details);
+                CleanTree(plan, chain.Last, removed, issues, details, repairPermissions && plan.Location.AllowsPermissionRepair);
             }
             catch (Exception error) when (IsFileError(error))
             {
@@ -247,7 +276,8 @@ internal static class Cleaner
         return new(drives, issues) { Details = details };
     }
 
-    private static void CleanTree(DrivePlan plan, SafeFileHandle trash, Tally removed, Issues issues, CleanupDetails? details)
+    private static void CleanTree(DrivePlan plan, SafeFileHandle trash, Tally removed, Issues issues, CleanupDetails? details,
+        bool repairPermissions)
     {
         Stack<CleanupFrame> pending = new();
         pending.Push(new(plan.Root, trash, plan.Path, RemoveDirectory: false));
@@ -274,7 +304,7 @@ internal static class Cleaner
                 {
                     plan.Location.EnsureAvailable?.Invoke();
                     Remove(frame.Handle, entry, path, removed, issues, details,
-                        requireSingleLink: plan.Location.DirectFileFilter is not null);
+                        requireSingleLink: plan.Location.DirectFileFilter is not null, repairPermissions: repairPermissions);
                 }
                 else if (entry.CanRemove || entry.Children.Count > 0)
                 {
@@ -307,11 +337,11 @@ internal static class Cleaner
     }
 
     private static void Remove(SafeFileHandle parent, Entry entry, string path, Tally removed, Issues issues,
-        CleanupDetails? details, bool requireSingleLink = false)
+        CleanupDetails? details, bool requireSingleLink = false, bool repairPermissions = false)
     {
         try
         {
-            using SafeFileHandle handle = OpenChild(parent, entry.Name, entry.Metadata.IsDirectory, forDelete: true);
+            using SafeFileHandle handle = OpenForDelete(parent, entry.Name, entry.Metadata, repairPermissions);
             Metadata current = Verify(handle, entry.Metadata);
             if (requireSingleLink && current.LinkCount != 1)
                 throw new IOException("Element ma dowiązanie twarde. Pominięto go.");

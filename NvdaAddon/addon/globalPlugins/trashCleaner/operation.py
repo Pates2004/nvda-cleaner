@@ -47,6 +47,7 @@ class Operation:
         exclusions: tuple[ExcludedPath, ...] = (),
         hidden: tuple[str, ...] = (),
         reporting: Reporting = Reporting(),
+        repair_permissions: bool = False,
     ):
         self.mode = mode
         self._executable = executable
@@ -58,18 +59,21 @@ class Operation:
         self._exclusions = tuple(item.path for item in exclusions)
         self._hidden = hidden
         self.reporting = reporting
+        self.repair_permissions = repair_permissions
         self.presented_result = False
         self._lock = Lock()
         self._process = None
         self._decision = Event()
-        self._accepted = False
+        self._answer = (False, False)
+        self._selected_locations = ()
         self._cancelled = False
 
     def start(self) -> None:
         Thread(target=self._run, name="TrashCleaner", daemon=True).start()
 
-    def answer(self, accepted: bool) -> None:
-        self._accepted = accepted
+    def answer(self, accepted: bool, save_log: bool = False, selected_locations: tuple[int, ...] = ()) -> None:
+        self._answer = (accepted, save_log)
+        self._selected_locations = selected_locations
         self._decision.set()
 
     def stop(self) -> None:
@@ -82,14 +86,14 @@ class Operation:
                 except OSError:
                     pass
 
-    def _wait_for_answer(self, notify: Callable, data: dict) -> bool:
+    def _wait_for_answer(self, notify: Callable, data: dict) -> tuple[bool, bool]:
         with self._lock:
             if self._cancelled:
-                return False
+                return False, False
             self._decision.clear()
         notify(self, data)
         self._decision.wait()
-        return not self._cancelled and self._accepted
+        return (False, False) if self._cancelled else self._answer
 
     def _run(self) -> None:
         result = None
@@ -99,7 +103,8 @@ class Operation:
                 if self._cancelled:
                     return
                 use_request = bool(self._custom or self._exclusions or self._hidden
-                                   or self.reporting.enabled or not self.reporting.log_errors)
+                                   or self.reporting.enabled or not self.reporting.log_errors
+                                   or self.reporting.ask_to_save_log)
                 args = ["--request"] if use_request else [
                     "--targets", ",".join(self._selection.targets), "--min-age", str(self._selection.age_days)
                 ]
@@ -123,9 +128,18 @@ class Operation:
                         }) + "\n")
                         process.stdin.flush()
                     report = self._read(process, "preview")
-                    accepted = self._wait_for_answer(self._preview, report) if self.mode == "preview" else not self._cancelled
-                    if accepted:
-                        process.stdin.write("clean\n")
+                    accepted = not self._cancelled
+                    interactive = self.mode == "interactive"
+                    if interactive or self.mode == "preview":
+                        accepted, _ = self._wait_for_answer(self._preview, report)
+                    if accepted and (not interactive or self._selected_locations):
+                        repair = (interactive or self.mode == "preview") and self.repair_permissions and report["CanRepairPermissions"]
+                        command = "clean-selected" if interactive else "clean"
+                        if repair:
+                            command += "-repair"
+                        process.stdin.write(command + "\n")
+                        if interactive:
+                            process.stdin.write(json.dumps(self._selected_locations) + "\n")
                         process.stdin.flush()
                         result = self._read(process, "result")
                         self._handle_completion(process, result)
@@ -145,15 +159,21 @@ class Operation:
                 self._finished(self, result, error)
 
     def _handle_completion(self, process: subprocess.Popen, result: dict) -> None:
-        if not result["ReportAvailable"] or not (self.reporting.show_summary
-                                                 or self.reporting.ask_to_save and result["CanSaveReport"]):
+        show_report = result["ReportAvailable"] and (self.reporting.show_summary or result["CanSaveReport"])
+        if not (show_report or result["CanSaveLog"]):
             return
-        if self._wait_for_answer(self._completion, result) and result["CanSaveReport"]:
-            process.stdin.write("save\n")
+        report, issue_log = self._wait_for_answer(self._completion, result)
+        command = {
+            (True, False): "save",
+            (False, True): "save-log",
+            (True, True): "save-both",
+        }.get((report and result["CanSaveReport"], issue_log and result["CanSaveLog"]))
+        if command is not None:
+            process.stdin.write(command + "\n")
             process.stdin.flush()
             saved = self._read(process, "report")
-            result["ReportStatus"] = saved["ReportStatus"]
-            result["ReportPath"] = saved["ReportPath"]
+            for key in ("ReportStatus", "ReportPath", "NotesStatus"):
+                result[key] = saved[key]
 
     @staticmethod
     def _read(process: subprocess.Popen, phase: str) -> dict:
@@ -166,18 +186,25 @@ class Operation:
         if not isinstance(message, dict) or message.get("Phase") != phase:
             raise RuntimeError(f"Unexpected engine phase ({phase})")
         if phase in ("result", "report"):
-            for key in ("ReportStatus", "ReportPath"):
+            for key in ("ReportStatus", "ReportPath", "NotesStatus"):
                 if key not in message or (message[key] is not None and not isinstance(message[key], str)):
-                    raise RuntimeError("Invalid cleanup report status")
+                    raise RuntimeError("Invalid cleanup save status")
             if phase == "report":
                 return message
         if (not isinstance(message.get("Text"), str) or not isinstance(message.get("Summary"), str)
                 or type(message.get("Issues")) is not int):
             raise RuntimeError("Invalid engine message")
-        if phase == "preview" and type(message.get("CanClean")) is not bool:
-            raise RuntimeError("Invalid engine preview")
+        if phase == "preview":
+            locations = message.get("Locations")
+            if (any(type(message.get(key)) is not bool for key in ("CanClean", "CanRepairPermissions"))
+                    or not isinstance(locations, list)
+                    or not all(isinstance(item, dict) and type(item.get("Index")) is int
+                               and isinstance(item.get("Label"), str) for item in locations)):
+                raise RuntimeError("Invalid engine preview")
         if phase == "result" and (not isinstance(message.get("Speech"), str)
                                   or type(message.get("ReportAvailable")) is not bool
-                                  or type(message.get("CanSaveReport")) is not bool):
+                                  or type(message.get("CanSaveReport")) is not bool
+                                  or type(message.get("CanSaveLog")) is not bool
+                                  or not isinstance(message.get("Notes"), str)):
             raise RuntimeError("Invalid engine result")
         return message

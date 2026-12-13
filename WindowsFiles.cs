@@ -18,6 +18,7 @@ internal static unsafe partial class WindowsFiles
     private const uint CaseInsensitive = 0x40;
     private const uint SharedRead = 1;
     private const uint SharedWrite = 2;
+    private const uint SharedDelete = 4;
     private const int NoMoreFiles = 18;
 
     private enum FileInfoClass
@@ -76,7 +77,12 @@ internal static unsafe partial class WindowsFiles
     private static partial uint GetFinalPathNameByHandleW(SafeFileHandle file, char* path, uint length, uint flags);
 
     internal static SafeFileHandle OpenChild(SafeFileHandle parent, string name, bool directory,
-        bool forDelete = false, bool ignoreCase = false)
+        bool forDelete = false, bool ignoreCase = false) =>
+        OpenChild(parent, name, directory, forDelete, ignoreCase, extraAccess: 0,
+            forDelete ? SharedRead : SharedRead | SharedWrite);
+
+    private static SafeFileHandle OpenChild(SafeFileHandle parent, string name, bool directory,
+        bool forDelete, bool ignoreCase, uint extraAccess, uint share)
     {
         // Every lookup starts at an already opened parent and accepts exactly one name.
         if (name.Length == 0 || name is "." or ".." || name.AsSpan().ContainsAny("\\/:\0"))
@@ -97,14 +103,14 @@ internal static unsafe partial class WindowsFiles
                 ObjectName = &child,
                 Attributes = ignoreCase ? CaseInsensitive : 0
             };
-            uint access = ReadAttributes | Synchronize;
+            uint access = ReadAttributes | Synchronize | extraAccess;
             if (directory)
                 access |= ListDirectory;
             if (forDelete)
                 access |= DeleteAccess;
 
             int status = NtOpenFile(out nint handle, access, &attributes, out _,
-                forDelete ? SharedRead : SharedRead | SharedWrite, OpenReparsePoint | SynchronousIo);
+                share, OpenReparsePoint | SynchronousIo);
             GC.KeepAlive(parent);
             if (status < 0)
                 throw new Win32Exception((int)RtlNtStatusToDosError(status));

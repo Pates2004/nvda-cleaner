@@ -92,7 +92,15 @@ internal static class EngineProgram
             return 2;
         }
 
-        return RunCleanup(Cleaner.ScanLocations(CleanupTargets.Resolve(selected)), input, output, selected.Reporting, reportDirectory);
+        try
+        {
+            return RunCleanup(Cleaner.ScanLocations(CleanupTargets.Resolve(selected)), input, output, selected.Reporting, reportDirectory);
+        }
+        catch (Exception error) when (error is JsonException or InvalidDataException)
+        {
+            errors.WriteLine(error.Message);
+            return 2;
+        }
     }
 
     internal static CleanupSelection ReadRequest(TextReader input)
@@ -129,17 +137,30 @@ internal static class EngineProgram
             Summary = canClean ? ReportText.Confirmation(scan) : ReportText.Summary(scan),
             Text = ReportText.Create(scan, cleanup: null),
             CanClean = canClean,
-            Issues = scan.Issues.Count
+            CanRepairPermissions = scan.Drives.Any(plan => plan.Removable.HasEntries && plan.Location.AllowsPermissionRepair),
+            Issues = scan.Issues.Count,
+            Locations = ReportText.InteractiveLocations(scan)
         });
 
-        if (input.ReadLine() != "clean")
+        string? cleanupCommand = input.ReadLine();
+        if (cleanupCommand is "clean-selected" or "clean-selected-repair")
+        {
+            ScanResult selection = scan.SelectLocations(ReadJson<int[]>(input));
+            if (selection.Drives.Count == 0)
+                return 0;
+            scan = selection;
+        }
+        else if (cleanupCommand is not ("clean" or "clean-repair"))
+        {
             return 0;
+        }
 
         bool reportAvailable = canClean && options.IsEnabled;
         CleanupResult cleanup;
         try
         {
-            cleanup = reportAvailable ? Cleaner.CleanWithDetails(scan) : Cleaner.Clean(scan);
+            bool repairPermissions = cleanupCommand is "clean-repair" or "clean-selected-repair";
+            cleanup = reportAvailable ? Cleaner.CleanWithDetails(scan, repairPermissions) : Cleaner.Clean(scan, repairPermissions);
         }
         catch (Exception error)
         {
@@ -147,12 +168,17 @@ internal static class EngineProgram
             issues.Add("Czyszczenie przerwane", error);
             cleanup = new([], issues);
         }
-        CleanupReport? report = reportAvailable ? new(cleanup, scan.Issues, reportDirectory(), DateTimeOffset.Now) : null;
+        DateTimeOffset completedAt = DateTimeOffset.Now;
+        CleanupReport? report = reportAvailable ? new(cleanup, scan.Issues, reportDirectory(), completedAt) : null;
         if (options.AutoSave && report is not null)
             report.SaveAsync().GetAwaiter().GetResult();
 
         string notes = ReportText.Notes(scan.Issues, cleanup.Issues);
-        string? notesStatus = CleanupIssueLog.Append(notes, options.LogErrors, reportDirectory, "Dodatek NVDA");
+        CleanupIssueLog issueLog = new(notes, reportDirectory, "Dodatek NVDA", completedAt);
+        if (options.LogErrors)
+            issueLog.Save();
+
+        bool canSaveLog = options.AskToSaveLog && issueLog.CanSave;
         bool canSaveReport = report is not null && report.SavedPath is null && (options.ShowSummary || options.AskToSave);
         Send(output, new
         {
@@ -162,16 +188,32 @@ internal static class EngineProgram
             Speech = ReportText.Cleanup(cleanup, scan.Issues, includeIssueDetails: false).TrimEnd(),
             Issues = cleanup.Issues.Count + scan.Issues.Count,
             Notes = notes,
-            NotesStatus = notesStatus,
+            NotesStatus = issueLog.Status,
+            CanSaveLog = canSaveLog,
             ReportAvailable = reportAvailable,
             CanSaveReport = canSaveReport,
             ReportStatus = report?.Status,
             ReportPath = report?.SavedPath
         });
-        if (report is not null && canSaveReport && input.ReadLine() == "save")
-        {
+        if (!(canSaveReport || canSaveLog))
+            return 0;
+
+        string? command = input.ReadLine();
+        bool saveReport = canSaveReport && command is ("save" or "save-both");
+        bool saveLog = canSaveLog && command is ("save-log" or "save-both");
+        if (saveReport && report is not null)
             report.SaveAsync().GetAwaiter().GetResult();
-            Send(output, new { Phase = "report", ReportStatus = report.Status, ReportPath = report.SavedPath });
+        if (saveLog)
+            issueLog.Save();
+        if (saveReport || saveLog)
+        {
+            Send(output, new
+            {
+                Phase = "report",
+                ReportStatus = report?.Status,
+                ReportPath = report?.SavedPath,
+                NotesStatus = issueLog.Status
+            });
         }
         return 0;
     }

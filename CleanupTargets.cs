@@ -11,7 +11,8 @@ internal sealed record CleanupTarget(string Id, string Label)
     public bool Default { get; init; }
 }
 internal sealed record CleanupAgeOption(int Days, string Label);
-internal sealed record CleanupReporting(bool ShowSummary = false, bool AutoSave = false, bool AskToSave = false, bool LogErrors = true)
+internal sealed record CleanupReporting(bool ShowSummary = false, bool AutoSave = false, bool AskToSave = false, bool LogErrors = true,
+    bool AskToSaveLog = false)
 {
     [JsonIgnore]
     public bool IsEnabled => ShowSummary || AutoSave || AskToSave;
@@ -23,6 +24,8 @@ internal sealed record CleanupSelection(IReadOnlySet<string> Targets, int Minimu
     public IReadOnlySet<string> HiddenTargets { get; init; } = new HashSet<string>(StringComparer.Ordinal);
     public IReadOnlyList<ExcludedPath> Exclusions { get; init; } = [];
     public CleanupReporting Reporting { get; init; } = new();
+    public bool RepairPermissions { get; init; }
+    public int UpdateIntervalHours { get; init; } = 1;
 }
 
 internal sealed record CleanupLocation(
@@ -33,6 +36,8 @@ internal sealed record CleanupLocation(
     public string Path => DisplayPath ?? PhysicalPath;
     public int MinimumAgeDays { get; init; }
     public bool IsCustom { get; init; }
+    public bool AllowsPermissionRepair { get; init; }
+    public string? Description { get; init; }
     public CleanupExclusions Exclusions { get; init; } = CleanupExclusions.None;
 }
 
@@ -79,11 +84,16 @@ internal static class CleanupTargets
 
     public static CleanupTarget[] FactoryOptions() => FactoryLocations().Select(entry => entry.Option).ToArray();
 
+    public static CleanupSelection ForInteractive(CleanupSelection selection) => selection with
+    {
+        Targets = All().Concat(selection.CustomFolders.Select(folder => folder.Id)).ToHashSet(StringComparer.Ordinal)
+    };
+
     public static IEnumerable<CleanupLocation> Resolve(CleanupSelection selection)
     {
         CleanupExclusions exclusions = new(selection.Exclusions.Select(item => item.Path));
         foreach (CustomFolder folder in selection.CustomFolders.Where(folder => selection.Targets.Contains(folder.Id)))
-            yield return folder.Location() with { Exclusions = exclusions };
+            yield return folder.Location() with { Exclusions = exclusions, AllowsPermissionRepair = true, Description = folder.Description };
 
         foreach (FactoryLocation entry in FactoryLocations())
         {
@@ -124,7 +134,7 @@ internal static class CleanupTargets
                 Categories = [.. group.Select(item => item.option.Id).Distinct(StringComparer.Ordinal)],
                 Default = group.Any(item => item.option.Default)
             };
-            yield return new(option, location);
+            yield return new(option, location with { Description = category.Label });
         }
     }
 
@@ -211,7 +221,10 @@ internal static class CleanupTargets
     }
 
     public static IEnumerable<CleanupLocation> TrashOnDrives(IEnumerable<string> drives) =>
-        drives.Select(drive => new CleanupLocation(drive, ["work", "Trash"], PreserveTopFolders: true));
+        drives.Select(drive => new CleanupLocation(drive, ["work", "Trash"], PreserveTopFolders: true)
+        {
+            AllowsPermissionRepair = true
+        });
 
     internal static CleanupLocation Cache(string folder, string[] children, Action? guard = null,
         Func<string, bool>? directFileFilter = null, string? displayPath = null)

@@ -8,6 +8,7 @@ Trash cleaner porządkuje wybrane foldery tymczasowe, pamięci podręczne i wła
 | --- | --- | --- |
 | Uruchomienie | Osobne okno z raportem po uruchomieniu programu | Skróty dostępne podczas pracy NVDA |
 | Czyszczenie ręczne | Przycisk **Usuń zawartość…** i potwierdzenie | **NVDA+Delete** otwiera raport z pytaniem. **NVDA+Shift+Delete** czyści od razu i odczytuje podsumowanie |
+| Czyszczenie interaktywne | Przycisk **Czyszczenie interaktywne…** | **Ctrl+NVDA+Delete** |
 | Harmonogram | — | Opcjonalnie przy starcie NVDA lub w wybranych odstępach czasu. Domyślnie **Nigdy** |
 | Ustawienia | Jedna lista miejsc i jeden próg wieku | Osobne zaznaczenia i progi wieku dla skrótów i automatu |
 | Wymagania dla gotowego wydania | Windows x64 i .NET Desktop Runtime 10 x64 | Windows x64, NVDA 2026.1 lub nowsze i .NET Runtime 10 x64 |
@@ -21,14 +22,16 @@ Obie paczki są w [wydaniach GitHub](https://github.com/Pates2004/trash-cleaner/
 
 ## Aktualizacje
 
-W aplikacji wybierz **Narzędzia → Sprawdź aktualizacje…**. W NVDA wybierz **Narzędzia → Trash cleaner → Sprawdź aktualizacje…**. Obie wersje sprawdzają najnowsze stabilne wydanie na GitHubie. Pobranie wymaga potwierdzenia, a przed instalacją program sprawdza rozmiar i sumę SHA-256 paczki. Aplikacja uruchamia się ponownie po podmianie plików. Dodatek korzysta z instalatora NVDA i pyta o ponowne uruchomienie czytnika.
+W obu wersjach użyj przycisku **Sprawdź aktualizacje…** w ustawieniach. W aplikacji jest też **Narzędzia → Sprawdź aktualizacje…**. W NVDA wybierz **Narzędzia → Trash cleaner → Sprawdź aktualizacje…**. Obie wersje sprawdzają najnowsze stabilne wydanie na GitHubie. Pobranie wymaga potwierdzenia, a przed instalacją program sprawdza rozmiar i sumę SHA-256 paczki. Aplikacja uruchamia się ponownie po podmianie plików. Dodatek korzysta z instalatora NVDA i pyta o ponowne uruchomienie czytnika.
+
+W ustawieniach możesz wybrać sprawdzanie co godzinę, co 2–12 godzin, co dzień lub nigdy. Domyślnie obie wersje sprawdzają co godzinę, gdy są uruchomione. NVDA domyślnie sprawdza aktualizacje także przy uruchomieniu. Automatyczne sprawdzanie powiadamia o dostępnej wersji. Pobranie i instalację uruchamiasz samodzielnie.
 
 Zużyte paczki i pliki robocze trafiają do podfolderu `work\Trash\Trash\Aktualizacje` na dysku D, jeśli jest tam `work\Trash`. W przeciwnym razie używany jest dysk systemowy.
 
 ## Miejsca i reguły czyszczenia
 
 - **`C:\work\Trash` i `D:\work\Trash`.** Są osobnymi pozycjami i domyślnie są odznaczone. Czyszczą zawartość bezpośrednich podfolderów. Przykładowo usuwają `D:\work\Trash\mama\stary.txt`, zachowując `D:\work\Trash\mama` oraz pliki leżące bezpośrednio w `D:\work\Trash`. Katalog na innym dysku możesz dodać jako własny.
-- **Temp i pamięci podręczne.** Każda pozycja pokazuje konkretną ścieżkę. Fabrycznie zaznaczone są standardowe miejsca Windows, w tym Temp użytkownika i systemu, `TempState` aplikacji pakietowych i pobrane pakiety Windows Update. Opcje takie jak `C:\Temp` oraz rozpoznane pamięci Unigrama, Kodeksika, Firefoksa, Chrome, Edge, Steam, Discorda i NuGet można włączyć osobno. Minimalny wiek elementów wynosi domyślnie 7 dni. Dostępny jest wybór **Bez progu wieku**. Aktywne aplikacje lub usługi mogą wstrzymać część czyszczenia.
+- **Temp i pamięci podręczne.** Każda pozycja pokazuje konkretną ścieżkę. Fabrycznie zaznaczone są standardowe miejsca Windows, w tym Temp użytkownika i systemu, `TempState` aplikacji pakietowych i pobrane pakiety Windows Update. Opcje takie jak `C:\Temp` oraz rozpoznane pamięci Unigrama, Kodeksika, Firefoksa, Chrome, Edge, Opery, Opery GX, Thunderbirda, Brave, Vivaldiego, Steam, Discorda i NuGet można włączyć osobno. Minimalny wiek elementów wynosi domyślnie 7 dni. Dostępny jest wybór **Bez progu wieku**. Aktywne aplikacje lub usługi mogą wstrzymać część czyszczenia.
 - **Własne foldery.** W ustawieniach wybierz **Dodaj folder…**. **Cała zawartość** obejmuje pliki i wszystkie podfoldery w środku. **Tylko zawartość podfolderów** działa tak jak opcja `work\Trash`. Oba tryby zachowują sam wybrany folder. Własne foldery i `work\Trash` są czyszczone bez progu wieku.
 
 Na liście użyj strzałek i spacji, aby zmienić zaznaczenie. Delete usuwa wskazaną pozycję z ustawień. **Usuń wszystkie** opróżnia listę, a **Przywróć fabryczne** odtwarza listę i domyślne zaznaczenia. W NVDA obie listy dzielą pozycje, a ich zaznaczenia są niezależne. Nowy własny folder jest zaznaczony dla skrótów.
@@ -37,7 +40,13 @@ W **Wyjątkach…** wybierz **Dodaj wyjątek…**. Wpisz ścieżkę lub użyj **
 
 W oknach dodawania własnego folderu i wyjątku możesz opcjonalnie wpisać **Opis**. Lista wyświetla go przed ścieżką. Opis istniejącego wpisu zmienisz przez **Edytuj folder…** lub **Edytuj wyjątek…**.
 
+Włącz **Ponawiaj ręczne usuwanie własnych plików z blokadą NTFS**, jeśli plik ma jawny zakaz usuwania dla Twojego konta. Opcja działa po potwierdzeniu czyszczenia (w NVDA przez **NVDA+Delete**) w `work\Trash` i we własnych folderach. Program na czas otwarcia pliku cofa konkretną odmowę i przywraca uprawnienia przed usunięciem. Naprawa obejmuje zwykłe pliki należące do Ciebie z jednym dowiązaniem twardym.
+
 Czyszczenie usuwa dane trwale. Silnik pomija brakujące lokalizacje oraz dowiązania i inne punkty ponownej analizy. Jeśli plan jest pusty, wyświetla „Brak rzeczy do usunięcia”. Podsumowanie podaje łączne liczby i rozmiar, a pole szczegółów zawiera rozbicie na lokalizacje i uwagi.
+
+## Czyszczenie interaktywne
+
+Uruchom **Czyszczenie interaktywne…** w aplikacji lub naciśnij **Ctrl+NVDA+Delete** w NVDA. Program sprawdza dostępne miejsca z katalogu i własne foldery, uwzględniając wyjątki i próg wieku ustawień ręcznych. Lista pokazuje opisy, ścieżki i rozmiar danych do usunięcia. Wszystkie miejsca z danymi do usunięcia są początkowo zaznaczone. Użyj spacji lub przycisków **Zaznacz wszystkie** i **Odznacz wszystkie**, a następnie wybierz **Usuń wybrane**. Program zachowuje odznaczone miejsca i stosuje dotychczasowe ustawienia raportu i dziennika.
 
 ## Podsumowanie i pliki raportów
 
@@ -51,7 +60,7 @@ Raport, np. `cleanupreport-2026-12-13_16-20-05.txt`, zawiera podsumowanie, list�
 
 W NVDA te opcje dotyczą czyszczenia z obu skrótów i zaplanowanych cykli. Gdy okno wyniku jest wyłączone, NVDA dalej odczytuje wyniki oraz informuje o zapisie raportu.
 
-Pod **Narzędzia → Ostatnie uwagi** w aplikacji i **Narzędzia → Trash cleaner → Ostatnie uwagi** w NVDA możesz odczytać szczegóły ostatniego czyszczenia w bieżącej sesji. Opcja **Zapisuj dziennik błędów w Dokumentach** jest domyślnie zaznaczona. Jeżeli wystąpią uwagi, oba programy dopisują szczegóły do pliku `Trashcleanererror.log`. Pozycja **Otwórz dziennik czyszczenia** otwiera plik w Notatniku.
+Pod **Narzędzia → Ostatnie uwagi** w aplikacji i **Narzędzia → Trash cleaner → Ostatnie uwagi** w NVDA możesz odczytać szczegóły ostatniego czyszczenia w bieżącej sesji. Opcja **Zapisuj dziennik błędów w Dokumentach** jest domyślnie zaznaczona. Jeżeli wystąpią uwagi, oba programy dopisują szczegóły do pliku `Trashcleanererror.log`. Pozycja **Otwórz dziennik czyszczenia** otwiera plik w Notatniku. Domyślnie odznaczone pole **Pytaj o zapisanie dziennika błędów po czyszczeniu** pozwala potwierdzić zapis, gdy pojawiły się uwagi i dziennik nie został jeszcze zapisany. Aby zapisywać tylko po potwierdzeniu, odznacz automatyczny zapis dziennika.
 
 Na listach czyszczenia dostępne są osobne ścieżki cache shaderów Chrome i Edge, w tym cache Dawn z profili przeglądarek i znane katalogi `GPUPersistentCache`. Są domyślnie odznaczone i czyszczone po zamknięciu odpowiedniej przeglądarki.
 
