@@ -21,6 +21,8 @@ internal static unsafe partial class WindowsFiles
     private const uint SharedDelete = 4;
     private const int NoMoreFiles = 18;
 
+    internal static bool IsSharingError(Win32Exception error) => error.NativeErrorCode is 32 or 33;
+
     private enum FileInfoClass
     {
         Standard = 1,

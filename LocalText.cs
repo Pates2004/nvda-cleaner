@@ -18,7 +18,11 @@ internal static partial class LocalText
 
     public static string Error(Exception error)
     {
-        if (!IsEnglish || error is not Win32Exception win32)
+        if (error is not Win32Exception win32)
+            return error.Message;
+        if (WindowsFiles.IsSharingError(win32))
+            return Get("Element jest używany. Zamknij aplikację, która go otworzyła, i ponów czyszczenie.");
+        if (!IsEnglish)
             return error.Message;
 
         const uint fromSystemIgnoreInserts = 0x1200;

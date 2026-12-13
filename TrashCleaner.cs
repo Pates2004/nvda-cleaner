@@ -77,6 +77,9 @@ internal sealed class CleanupDetails
 
 internal static class Cleaner
 {
+    private const int MaxSharingRetries = 4;
+    private const int SharingRetryDelayMs = 250;
+
     public static ScanResult Scan(IEnumerable<string> drivePaths) => ScanLocations(CleanupTargets.TrashOnDrives(drivePaths));
 
     public static ScanResult ScanLocations(IEnumerable<CleanupLocation> locations)
@@ -256,6 +259,7 @@ internal static class Cleaner
     {
         Issues issues = new();
         List<(string Path, Counts Removed)> drives = [];
+        int sharingRetries = MaxSharingRetries;
         foreach (DrivePlan plan in scan.Drives.Where(plan => plan.Removable.HasEntries))
         {
             Tally removed = new();
@@ -263,7 +267,8 @@ internal static class Cleaner
             {
                 plan.Location.EnsureAvailable?.Invoke();
                 using DirectoryChain chain = new(plan.Location, plan.Anchors);
-                CleanTree(plan, chain.Last, removed, issues, details, repairPermissions && plan.Location.AllowsPermissionRepair);
+                CleanTree(plan, chain.Last, removed, issues, details, ref sharingRetries,
+                    repairPermissions && plan.Location.AllowsPermissionRepair);
             }
             catch (Exception error) when (IsFileError(error))
             {
@@ -277,7 +282,7 @@ internal static class Cleaner
     }
 
     private static void CleanTree(DrivePlan plan, SafeFileHandle trash, Tally removed, Issues issues, CleanupDetails? details,
-        bool repairPermissions)
+        ref int sharingRetries, bool repairPermissions)
     {
         Stack<CleanupFrame> pending = new();
         pending.Push(new(plan.Root, trash, plan.Path, RemoveDirectory: false));
@@ -289,10 +294,13 @@ internal static class Cleaner
                 if (frame.Index == children.Count)
                 {
                     pending.Pop().Handle.Dispose();
-                    if (frame.RemoveDirectory)
+                    if (pending.TryPeek(out CleanupFrame? parent))
                     {
-                        plan.Location.EnsureAvailable?.Invoke();
-                        Remove(pending.Peek().Handle, frame.Entry, frame.Path, removed, issues, details);
+                        if (frame.RemoveDirectory && !frame.ChildRemains)
+                            parent.ChildRemains |= !Remove(parent.Handle, frame.Entry, frame.Path, removed, issues, details,
+                                plan.Location, ref sharingRetries);
+                        else
+                            parent.ChildRemains = true;
                     }
 
                     continue;
@@ -302,9 +310,8 @@ internal static class Cleaner
                 string path = Path.Combine(frame.Path, entry.Name);
                 if (entry.Children is null)
                 {
-                    plan.Location.EnsureAvailable?.Invoke();
-                    Remove(frame.Handle, entry, path, removed, issues, details,
-                        requireSingleLink: plan.Location.DirectFileFilter is not null, repairPermissions: repairPermissions);
+                    frame.ChildRemains |= !Remove(frame.Handle, entry, path, removed, issues, details,
+                        plan.Location, ref sharingRetries, repairPermissions);
                 }
                 else if (entry.CanRemove || entry.Children.Count > 0)
                 {
@@ -320,6 +327,7 @@ internal static class Cleaner
                     }
                     catch (Exception error) when (IsFileError(error))
                     {
+                        frame.ChildRemains = true;
                         issues.Add(path, error);
                     }
                     finally
@@ -336,24 +344,35 @@ internal static class Cleaner
         }
     }
 
-    private static void Remove(SafeFileHandle parent, Entry entry, string path, Tally removed, Issues issues,
-        CleanupDetails? details, bool requireSingleLink = false, bool repairPermissions = false)
+    private static bool Remove(SafeFileHandle parent, Entry entry, string path, Tally removed, Issues issues,
+        CleanupDetails? details, CleanupLocation location, ref int sharingRetries, bool repairPermissions = false)
     {
-        try
+        for (bool mayRetry = true; ; mayRetry = false)
         {
-            using SafeFileHandle handle = OpenForDelete(parent, entry.Name, entry.Metadata, repairPermissions);
-            Metadata current = Verify(handle, entry.Metadata);
-            if (requireSingleLink && current.LinkCount != 1)
-                throw new IOException(LocalText.Get("Element ma dowiązanie twarde. Pominięto go."));
-            long? freedBytes = details?.EstimatedFreedBytes is not null && !current.IsDirectory && current.LinkCount == 1
-                ? TryReadAllocatedBytes(handle, current.Attributes) : 0;
-            Delete(handle);
-            removed.Add(entry.Metadata);
-            details?.Add(path, current, freedBytes);
-        }
-        catch (Exception error) when (IsFileError(error))
-        {
-            issues.Add(path, error);
+            location.EnsureAvailable?.Invoke();
+            try
+            {
+                using SafeFileHandle handle = OpenForDelete(parent, entry.Name, entry.Metadata, repairPermissions);
+                Metadata current = Verify(handle, entry.Metadata);
+                if (location.DirectFileFilter is not null && current.LinkCount != 1)
+                    throw new IOException(LocalText.Get("Element ma dowiązanie twarde. Pominięto go."));
+                long? freedBytes = details?.EstimatedFreedBytes is not null && !current.IsDirectory && current.LinkCount == 1
+                    ? TryReadAllocatedBytes(handle, current.Attributes) : 0;
+                Delete(handle);
+                removed.Add(entry.Metadata);
+                details?.Add(path, current, freedBytes);
+                return true;
+            }
+            catch (Win32Exception error) when (mayRetry && sharingRetries > 0 && IsSharingError(error))
+            {
+                sharingRetries--;
+                Thread.Sleep(SharingRetryDelayMs);
+            }
+            catch (Exception error) when (IsFileError(error))
+            {
+                issues.Add(path, error);
+                return false;
+            }
         }
     }
 
@@ -454,5 +473,6 @@ internal static class Cleaner
     private sealed record CleanupFrame(Entry Entry, SafeFileHandle Handle, string Path, bool RemoveDirectory)
     {
         public int Index { get; set; }
+        public bool ChildRemains { get; set; }
     }
 }
