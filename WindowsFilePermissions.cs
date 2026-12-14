@@ -28,16 +28,9 @@ internal static unsafe partial class WindowsFiles
 
     private static SafeFileHandle OpenWithOwnerPermission(SafeFileHandle parent, string name, Metadata expected)
     {
-        using SafeFileHandle security = OpenChild(parent, name, directory: false, forDelete: false, ignoreCase: false,
-            ReadControl | WriteDacl, SharedRead | SharedDelete);
-        VerifySingleFile(security, expected);
-
+        using SafeFileHandle security = OpenFileSecurity(parent, name, expected);
         byte[] original = ReadSecurity(security);
-        RawSecurityDescriptor descriptor = new(original, 0);
-        using WindowsIdentity identity = WindowsIdentity.GetCurrent(TokenAccessLevels.Query);
-        if (identity.User is not SecurityIdentifier user || descriptor.Owner is not SecurityIdentifier owner || !user.Equals(owner)
-            || descriptor.DiscretionaryAcl is not RawAcl acl || !RemoveDeleteDenial(acl, user))
-            throw new Win32Exception(5);
+        RawSecurityDescriptor descriptor = PrepareOwnerRepair(original) ?? throw new Win32Exception(5);
 
         byte[] temporary = new byte[descriptor.BinaryLength];
         descriptor.GetBinaryForm(temporary, 0);
@@ -70,6 +63,44 @@ internal static unsafe partial class WindowsFiles
             deletion?.Dispose();
             throw;
         }
+    }
+
+    internal static bool CanRetryOwnedFilePermission(SafeFileHandle parent, string name, Metadata expected)
+    {
+        try
+        {
+            using SafeFileHandle security = OpenFileSecurity(parent, name, expected);
+            // This changes only the in-memory descriptor. Actual repair requires confirmation.
+            return PrepareOwnerRepair(ReadSecurity(security)) is not null;
+        }
+        catch (Exception error) when (error is Win32Exception or IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    private static SafeFileHandle OpenFileSecurity(SafeFileHandle parent, string name, Metadata expected)
+    {
+        SafeFileHandle security = OpenChild(parent, name, directory: false, forDelete: false, ignoreCase: false,
+            ReadControl | WriteDacl, SharedRead | SharedDelete);
+        try
+        {
+            VerifySingleFile(security, expected);
+            return security;
+        }
+        catch
+        {
+            security.Dispose();
+            throw;
+        }
+    }
+
+    private static RawSecurityDescriptor? PrepareOwnerRepair(byte[] original)
+    {
+        RawSecurityDescriptor descriptor = new(original, 0);
+        using WindowsIdentity identity = WindowsIdentity.GetCurrent(TokenAccessLevels.Query);
+        return identity.User is SecurityIdentifier user && descriptor.Owner is SecurityIdentifier owner && user.Equals(owner) &&
+            descriptor.DiscretionaryAcl is RawAcl acl && RemoveDeleteDenial(acl, user) ? descriptor : null;
     }
 
     private static void VerifySingleFile(SafeFileHandle handle, Metadata expected)

@@ -46,6 +46,8 @@ Włącz **Ponawiaj ręczne usuwanie własnych plików z blokadą NTFS**, jeśli 
 
 Czyszczenie usuwa dane trwale. **Usuwaj osierocone dowiązania katalogowe** jest domyślnie włączone dla czyszczonej zawartości koszy roboczych i własnych folderów. Program usuwa wpis dowiązania NTFS do nieistniejącego katalogu na dostępnym dysku lokalnym, po czym może usunąć opróżniony podfolder. Brakujące lokalizacje, działające dowiązania i pozostałe punkty ponownej analizy są pomijane. Jeśli plan jest pusty, program wyświetla „Brak rzeczy do usunięcia”.
 
+Przed doliczeniem elementu do pozycji **Do usunięcia** program sprawdza dostęp potrzebny do jego usunięcia. Blokady i brak uprawnień pojawiają się w uwagach ze skanowania. Po zwolnieniu blokady ponowny podgląd może uwzględnić plik.
+
 ## Czyszczenie interaktywne
 
 Uruchom **Czyszczenie interaktywne…** w aplikacji lub naciśnij **Ctrl+NVDA+Delete** w NVDA. Program sprawdza dostępne miejsca z katalogu i własne foldery, uwzględniając wyjątki i próg wieku ustawień ręcznych. Lista pokazuje opisy, ścieżki i rozmiar danych do usunięcia. Wszystkie miejsca z danymi do usunięcia są początkowo zaznaczone. Użyj spacji lub przycisków **Zaznacz wszystkie** i **Odznacz wszystkie**, a następnie wybierz **Usuń wybrane**. Program zachowuje odznaczone miejsca i stosuje dotychczasowe ustawienia raportu i dziennika.

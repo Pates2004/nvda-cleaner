@@ -121,7 +121,7 @@ internal sealed class MainForm : Form
         ShowReport("Sprawdzanie wybranych miejsc czyszczenia…");
         try
         {
-            currentScan = await Task.Run(() => Cleaner.ScanLocations(resolveLocations(selectedTargets)));
+            currentScan = await Task.Run(() => Cleaner.ScanLocations(resolveLocations(selectedTargets), selectedTargets.RepairPermissions));
             if (!IsDisposed)
             {
                 bool includePreservedFolders = selectedTargets.Reporting.IncludePreservedFolders;
@@ -185,7 +185,7 @@ internal sealed class MainForm : Form
         {
             ShowReport("Skanowanie miejsc do czyszczenia interaktywnego…");
             CleanupSelection selection = CleanupTargets.ForInteractive(selectedTargets);
-            ScanResult scan = await Task.Run(() => Cleaner.ScanLocations(resolveLocations(selection)));
+            ScanResult scan = await Task.Run(() => Cleaner.ScanLocations(resolveLocations(selection), selection.RepairPermissions));
             if (IsDisposed)
                 return;
 

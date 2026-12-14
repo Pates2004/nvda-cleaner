@@ -85,7 +85,7 @@ internal static class Cleaner
 
     public static ScanResult Scan(IEnumerable<string> drivePaths) => ScanLocations(CleanupTargets.TrashOnDrives(drivePaths));
 
-    public static ScanResult ScanLocations(IEnumerable<CleanupLocation> locations)
+    public static ScanResult ScanLocations(IEnumerable<CleanupLocation> locations, bool repairPermissions = false)
     {
         List<DrivePlan> drives = [];
         Issues issues = new();
@@ -125,7 +125,7 @@ internal static class Cleaner
                 location.EnsureAvailable?.Invoke();
                 Entry root = new(location.Components[^1], anchors[^1], canRemove: false);
                 var (total, removable, preservedFolders) = ScanTree(root, chain.Last, location,
-                    physical, scannedRoots, reservedPaths, locationIssues);
+                    physical, scannedRoots, reservedPaths, locationIssues, repairPermissions && location.AllowsPermissionRepair);
                 drives.Add(new(location, chain.Metadata, root, total, removable, preservedFolders) { ScanIssues = locationIssues });
             }
             catch (Win32Exception error) when (IsMissing(error) || error.NativeErrorCode == 21)
@@ -153,7 +153,7 @@ internal static class Cleaner
 
     private static (Counts Total, Counts Removable, long PreservedFolders) ScanTree(
         Entry root, SafeFileHandle trash, CleanupLocation location, string? physicalRoot, HashSet<FileKey> scannedRoots,
-        HashSet<string> reservedPaths, Issues issues)
+        HashSet<string> reservedPaths, Issues issues, bool repairPermissions)
     {
         Tally total = new();
         Tally removable = new();
@@ -169,10 +169,16 @@ internal static class Cleaner
                 if (frame.Index == frame.Names.Count)
                 {
                     pending.Pop().Handle.Dispose();
-                    if (frame.Entry.CanRemove)
-                        removable.AddDirectory();
-                    else if (pending.TryPeek(out ScanFrame? parent))
-                        parent.Entry.CanRemove = false;
+                    if (pending.TryPeek(out ScanFrame? parent))
+                    {
+                        if (frame.Entry.CanRemove && CanOpenForRemoval(parent.Handle, frame.Entry, frame.Path, issues))
+                            removable.AddDirectory();
+                        else
+                        {
+                            frame.Entry.CanRemove = false;
+                            parent.Entry.CanRemove = false;
+                        }
+                    }
 
                     continue;
                 }
@@ -233,8 +239,16 @@ internal static class Cleaner
                     }
                     else if (canRemove)
                     {
-                        frame.Entry.Children!.Add(new(name, metadata, canRemove: true, brokenJunctionTarget));
-                        removable.Add(metadata);
+                        handle.Dispose();
+                        handle = null;
+                        Entry candidate = new(name, metadata, canRemove: true, brokenJunctionTarget);
+                        if (CanOpenForRemoval(frame.Handle, candidate, path, issues, repairPermissions))
+                        {
+                            frame.Entry.Children!.Add(candidate);
+                            removable.Add(metadata);
+                        }
+                        else
+                            frame.Entry.CanRemove = false;
                     }
                     else
                     {
@@ -259,6 +273,28 @@ internal static class Cleaner
         }
 
         return (total.Counts, removable.Counts, preservedFolders);
+    }
+
+    private static bool CanOpenForRemoval(SafeFileHandle parent, Entry entry, string path, Issues issues,
+        bool repairPermissions = false)
+    {
+        try
+        {
+            using SafeFileHandle handle = OpenChild(parent, entry.Name, entry.Metadata.IsDirectory, forDelete: true);
+            _ = VerifyForRemoval(handle, entry);
+            return true;
+        }
+        catch (Win32Exception error) when (error.NativeErrorCode == 5 && repairPermissions &&
+            !entry.Metadata.IsDirectory && entry.Metadata.LinkCount == 1 &&
+            CanRetryOwnedFilePermission(parent, entry.Name, entry.Metadata))
+        {
+            return true;
+        }
+        catch (Exception error) when (IsFileError(error))
+        {
+            issues.Add(path, error);
+            return false;
+        }
     }
 
     public static CleanupResult Clean(ScanResult scan) => Clean(scan, repairPermissions: false);
@@ -367,9 +403,7 @@ internal static class Cleaner
             try
             {
                 using SafeFileHandle handle = OpenForDelete(parent, entry.Name, entry.Metadata, repairPermissions);
-                Metadata current = entry.BrokenJunctionTarget is null
-                    ? Verify(handle, entry.Metadata)
-                    : VerifyBrokenJunction(handle, entry.Metadata, entry.BrokenJunctionTarget);
+                Metadata current = VerifyForRemoval(handle, entry);
                 if (location.DirectFileFilter is not null && current.LinkCount != 1)
                     throw new IOException(LocalText.Get("Element ma dowiązanie twarde. Pominięto go."));
                 long? freedBytes = details?.EstimatedFreedBytes is not null && !current.IsDirectory && current.LinkCount == 1
@@ -391,6 +425,11 @@ internal static class Cleaner
             }
         }
     }
+
+    private static Metadata VerifyForRemoval(SafeFileHandle handle, Entry entry) =>
+        entry.BrokenJunctionTarget is null
+            ? Verify(handle, entry.Metadata)
+            : VerifyBrokenJunction(handle, entry.Metadata, entry.BrokenJunctionTarget);
 
     private static Metadata OpenDirectoryInfo(SafeFileHandle handle)
     {

@@ -62,7 +62,7 @@ class Operation:
         self._exclusions = tuple(item.path for item in exclusions)
         self._hidden = hidden
         self.reporting = reporting
-        self.repair_permissions = repair_permissions
+        self.repair_permissions = repair_permissions and mode in ("preview", "interactive")
         self._remove_broken_junctions = remove_broken_junctions
         self.presented_result = False
         self._lock = Lock()
@@ -109,7 +109,7 @@ class Operation:
                 use_request = bool(self._custom or self._exclusions or self._hidden
                                    or self.reporting.enabled or not self.reporting.log_errors
                                    or self.reporting.ask_to_save_log or self.reporting.include_preserved_folders
-                                   or not self._remove_broken_junctions)
+                                   or not self._remove_broken_junctions or self.repair_permissions)
                 args = ["--request"] if use_request else [
                     "--targets", ",".join(self._selection.targets), "--min-age", str(self._selection.age_days)
                 ]
@@ -131,6 +131,7 @@ class Operation:
                             "hiddenTargets": self._hidden,
                             "reporting": self.reporting.to_json(),
                             "removeBrokenJunctions": self._remove_broken_junctions,
+                            "repairPermissions": self.repair_permissions,
                         }) + "\n")
                         process.stdin.flush()
                     report = self._read(process, "preview")
@@ -139,7 +140,7 @@ class Operation:
                     if interactive or self.mode == "preview":
                         accepted, _ = self._wait_for_answer(self._preview, report)
                     if accepted and (not interactive or self._selected_locations):
-                        repair = (interactive or self.mode == "preview") and self.repair_permissions and report["CanRepairPermissions"]
+                        repair = self.repair_permissions and report["CanRepairPermissions"]
                         command = "clean-selected" if interactive else "clean"
                         if repair:
                             command += "-repair"

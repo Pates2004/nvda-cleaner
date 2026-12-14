@@ -15,7 +15,8 @@ internal static class EngineProgram
     };
     private static readonly JsonSerializerOptions RequestOptions = new(JsonSerializerDefaults.Web);
     private sealed record CleanupRequest(string[] Targets, int MinimumAgeDays, CustomFolder[]? CustomFolders,
-        string[]? Exclusions, string[]? HiddenTargets, CleanupReporting? Reporting, bool RemoveBrokenJunctions = true);
+        string[]? Exclusions, string[]? HiddenTargets, CleanupReporting? Reporting, bool RemoveBrokenJunctions = true,
+        bool RepairPermissions = false);
 
     private static int Main(string[] args)
     {
@@ -94,7 +95,8 @@ internal static class EngineProgram
 
         try
         {
-            return RunCleanup(Cleaner.ScanLocations(CleanupTargets.Resolve(selected)), input, output, selected.Reporting, reportDirectory);
+            ScanResult scan = Cleaner.ScanLocations(CleanupTargets.Resolve(selected), selected.RepairPermissions);
+            return RunCleanup(scan, input, output, selected.Reporting, reportDirectory);
         }
         catch (Exception error) when (error is JsonException or InvalidDataException)
         {
@@ -114,7 +116,8 @@ internal static class EngineProgram
             Exclusions = CleanupExclusions.Read((payload.Exclusions ?? []).Select(path => new ExcludedPath(path))),
             HiddenTargets = CleanupTargets.Parse(payload.HiddenTargets ?? []),
             Reporting = payload.Reporting ?? new(),
-            RemoveBrokenJunctions = payload.RemoveBrokenJunctions
+            RemoveBrokenJunctions = payload.RemoveBrokenJunctions,
+            RepairPermissions = payload.RepairPermissions
         };
     }
 
