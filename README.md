@@ -1,6 +1,6 @@
-# Trash cleaner
+# Trash cleaner i NVDA Cleaner
 
-Trash cleaner porządkuje wybrane foldery tymczasowe, pamięci podręczne i własne katalogi w Windows. Aplikacja i dodatek NVDA korzystają z tego samego silnika czyszczenia i mają polski interfejs.
+Aplikacja Trash cleaner i dodatek NVDA Cleaner porządkują wybrane foldery tymczasowe, pamięci podręczne i własne katalogi w Windows. Korzystają z tego samego silnika czyszczenia i mają polski interfejs. Dodatek ma także angielską wersję językową.
 
 ## Którą wersję wybrać?
 
@@ -18,15 +18,15 @@ Trash cleaner porządkuje wybrane foldery tymczasowe, pamięci podręczne i wła
 Obie paczki są w [wydaniach GitHub](https://github.com/Pates2004/trash-cleaner/releases).
 
 - **Aplikacja Windows.** Rozpakuj `trash-cleaner-windows-x64.zip` i uruchom `Trash cleaner.exe`. Zachowaj wszystkie rozpakowane pliki w jednym folderze.
-- **Dodatek NVDA.** Otwórz `trashCleaner-<wersja>.nvda-addon`, potwierdź instalację i uruchom ponownie NVDA. Ustawienia znajdziesz w kategorii **Trash cleaner**. Skróty możesz zmienić w **Zdarzeniach wejścia**. Pomoc jest dostępna [po polsku](NvdaAddon/addon/doc/pl/readme.html) i [po angielsku](NvdaAddon/addon/doc/en/readme.html).
+- **Dodatek NVDA Cleaner.** Otwórz `trashCleaner-<wersja>.nvda-addon`, potwierdź instalację i uruchom ponownie NVDA. Ustawienia i skróty znajdziesz w kategorii **NVDA Cleaner** w ustawieniach NVDA i Zdarzeniach wejścia. [Pomoc po polsku](NvdaAddon/addon/doc/pl/readme.html), [pomoc po angielsku](NvdaAddon/addon/doc/en/readme.html)
 
-W **Sklepie z dodatkami** wybierz **Trash cleaner** na liście zainstalowanych dodatków. Akcja **Strona internetowa** otwiera [repozytorium projektu](https://github.com/Pates2004/trash-cleaner).
+W **Sklepie z dodatkami** wybierz **NVDA Cleaner** na liście zainstalowanych dodatków. Akcja **Strona internetowa** otwiera stronę projektu. [Repozytorium projektu](https://github.com/Pates2004/trash-cleaner)
 
 ## Aktualizacje
 
 W obu wersjach użyj przycisku **Sprawdź aktualizacje…** w ustawieniach. Obie wersje sprawdzają najnowsze stabilne wydanie na GitHubie. Pobranie wymaga potwierdzenia, a przed instalacją program sprawdza rozmiar i sumę SHA-256 paczki. Aplikacja uruchamia się ponownie po podmianie plików. Dodatek korzysta z instalatora NVDA i pyta o ponowne uruchomienie czytnika.
 
-W ustawieniach możesz wybrać sprawdzanie co godzinę, co 2–12 godzin, co dzień lub nigdy. Domyślnie obie wersje sprawdzają co godzinę, gdy są uruchomione. NVDA domyślnie sprawdza aktualizacje także przy uruchomieniu. Automatyczne sprawdzanie powiadamia o dostępnej wersji. Pobranie i instalację uruchamiasz samodzielnie.
+W ustawieniach możesz wybrać sprawdzanie co godzinę, co 2–12 godzin, co dzień lub nigdy. Domyślnie obie wersje sprawdzają co godzinę, gdy są uruchomione. NVDA Cleaner sprawdza również przy uruchomieniu NVDA. Gdy dodatek wykryje nową wersję, otwiera okno z opisem zmian i pytaniem o pobranie oraz instalację. Aplikacja Windows powiadamia o nowej wersji, którą możesz zainstalować przez **Sprawdź aktualizacje…**.
 
 Zużyte paczki i pliki robocze trafiają do podfolderu `work\Trash\Trash\Aktualizacje` na dysku D, jeśli jest tam `work\Trash`. W przeciwnym razie używany jest dysk systemowy.
 
@@ -71,7 +71,7 @@ Na listach czyszczenia dostępne są osobne ścieżki cache shaderów Chrome i E
 
 ## Podziękowania
 
-Updater provided by Proszczok. Przebieg aktualizacji z AudioHebla dostosowano do wydań Trash cleaner. [AudioHebel](https://github.com/proszczok2002/AudioHebel)
+Updater provided by Proszczok (AudioHebel approach). Przebieg aktualizacji NVDA Cleaner wzorowano na AudioHeblu. [AudioHebel](https://github.com/proszczok2002/AudioHebel)
 
 ## Kompilacja ze źródeł
 

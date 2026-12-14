@@ -27,7 +27,7 @@ from .schedule import (
 )
 
 
-TITLE = "Trash cleaner"
+TITLE = "NVDA Cleaner"
 ADDON_ID = "trashCleaner"
 ADDON_DIR = Path(__file__).resolve().parents[2]
 ENGINE = ADDON_DIR / "engine" / "TrashCleaner.Engine.exe"
@@ -75,7 +75,7 @@ class TrashCleanerSettings(settingsDialogs.SettingsPanel):
         try:
             self.factory = read_catalog(ENGINE)
         except (OSError, ValueError):
-            log.exception("Trash cleaner could not get individual cleanup paths")
+            log.exception("NVDA Cleaner could not get individual cleanup paths")
             self.factory = [(key, tr(label), (key,)) for key, label in TARGETS]
             wx.CallAfter(ui.message, tr("Nie udało się odczytać szczegółowych ścieżek czyszczenia."))
         self.categories = {key: groups for key, _, groups in self.factory}
@@ -308,8 +308,8 @@ class TrashCleanerSettings(settingsDialogs.SettingsPanel):
                 self.remove_broken_junctions.GetValue(),
             )
         except OSError:
-            log.exception("Trash cleaner could not save the schedule")
-            wx.MessageBox(tr("Nie udało się zapisać harmonogramu Trash cleaner."), TITLE, wx.OK | wx.ICON_ERROR, self)
+            log.exception("NVDA Cleaner could not save the schedule")
+            wx.MessageBox(tr("Nie udało się zapisać harmonogramu NVDA Cleaner."), TITLE, wx.OK | wx.ICON_ERROR, self)
 
 
 class ExclusionsDialog(wx.Dialog):
@@ -521,7 +521,7 @@ class CustomFolderDialog(PathEditorDialog):
 
 class ReportDialog(wx.Dialog):
     def __init__(self, parent, summary: str, text: str, can_clean: bool):
-        super().__init__(parent, title=tr("Trash cleaner — raport"), style=wx.DEFAULT_DIALOG_STYLE | wx.RESIZE_BORDER)
+        super().__init__(parent, title=tr("NVDA Cleaner — raport"), style=wx.DEFAULT_DIALOG_STYLE | wx.RESIZE_BORDER)
         sizer = wx.BoxSizer(wx.VERTICAL)
         self.summary = wx.StaticText(self, label=summary)
         self.summary.Wrap(self.FromDIP(480))
@@ -675,7 +675,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
         self._update_timer = None
         self._update_parent = None
         self._checking_in_background = False
-        self._announced_update = None
+        self._pending_update = None
         self.schedule = Schedule(NEVER, manual=Selection(()), automatic=Selection(()))
         if not self._active:
             return
@@ -684,7 +684,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
             self.schedule = Schedule.read(SCHEDULE_PATH)
         except (OSError, ValueError):
             self._settings_error = True
-            log.exception("Trash cleaner could not read the schedule")
+            log.exception("NVDA Cleaner could not read the schedule")
             wx.CallAfter(self._report_schedule_error)
 
         TrashCleanerSettings.plugin = self
@@ -725,7 +725,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
                 return
             subprocess.Popen([str(Path(os.environ["SystemRoot"]) / "System32" / "notepad.exe"), str(path)])
         except (OSError, ValueError):
-            log.exception("Trash cleaner could not open its issue log")
+            log.exception("NVDA Cleaner could not open its issue log")
             ui.message(tr("Nie udało się otworzyć dziennika czyszczenia."))
 
     def _run_update_request(self, argument, callback, data=None, timeout=20):
@@ -755,54 +755,75 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
         self._check_update_in_background()
 
     def _check_update_in_background(self):
-        if not self._active or self._update_installed or self._updating or self._checking_in_background:
+        if (not self._active or self._updating or self._checking_in_background
+                or self._pending_update is not None or self._update_needs_restart()):
             return
         self._checking_in_background = True
         self._run_update_request("--check-addon-update", self._on_background_update)
 
     def _on_background_update(self, result, error):
         self._checking_in_background = False
-        if not self._active or self._updating or self._update_installed:
+        if not self._active:
             return
         if error is not None:
-            log.debug("Trash cleaner could not check for updates automatically: %s", error)
+            log.debug("NVDA Cleaner could not check for updates automatically: %s", error)
             return
-        package = result["Package"]
-        if package is not None and package["Version"] != self._announced_update:
-            self._announced_update = package["Version"]
-            ui.message(tr("Dostępna jest aktualizacja Trash cleaner {0}. Aby ją pobrać, wybierz Sprawdź aktualizacje.").format(self._announced_update))
+        if result["Package"] is not None:
+            self._pending_update = result
+            self._offer_pending_update()
+
+    def _offer_pending_update(self):
+        if not self._active or self._pending_update is None:
+            return
+        updates = self.schedule.updates
+        if not (updates.hours or updates.on_startup) or self._update_needs_restart():
+            self._pending_update = None
+            return
+        if self._operation is not None or self._updating:
+            return
+        result = self._pending_update
+        self._pending_update = None
+        self._updating = True
+        self._stop_timer()
+        self._offer_update(result)
+
+    def _update_needs_restart(self):
+        return self._update_installed or any(
+            addon.name == ADDON_ID and addon.isPendingInstall for addon in addonHandler.getAvailableAddons()
+        )
 
     def _check_update(self, parent=None):
         if not self._active:
             return
-        if self._update_installed or any(addon.name == ADDON_ID and addon.isPendingInstall
-                                         for addon in addonHandler.getAvailableAddons()):
-            ui.message(tr("Uruchom ponownie NVDA, aby zastosować aktualizację Trash cleaner."))
+        if self._update_needs_restart():
+            ui.message(tr("Uruchom ponownie NVDA, aby zastosować aktualizację NVDA Cleaner."))
             return
-        if self._operation is not None or self._updating:
-            ui.message(tr("Trash cleaner jest w trakcie pracy."))
+        if self._operation is not None or self._updating or self._checking_in_background:
+            ui.message(tr("NVDA Cleaner jest w trakcie pracy."))
             return
         self._updating = True
         self._update_parent = parent
         self._stop_timer()
-        ui.message(tr("Sprawdzanie aktualizacji Trash cleaner."))
+        ui.message(tr("Sprawdzanie aktualizacji NVDA Cleaner."))
         self._run_update_request("--check-addon-update", self._on_update_checked)
 
     def _update_message(self, message, style=wx.OK | wx.ICON_INFORMATION):
         frame = gui.mainFrame
         frame.prePopup()
         try:
-            return gui.messageBox(message, tr("Aktualizacja Trash cleaner"), style, self._update_parent or frame)
+            return gui.messageBox(message, tr("Aktualizacja NVDA Cleaner"), style, self._update_parent or frame)
         finally:
             frame.postPopup()
 
     def _finish_update(self, error=None):
-        self._updating = False
-        if self._active:
-            if error is not None:
+        try:
+            if self._active and error is not None:
                 self._update_message(tr("Nie udało się dokończyć aktualizacji. {0}").format(error), wx.OK | wx.ICON_ERROR)
-            self._arm()
-        self._update_parent = None
+        finally:
+            self._updating = False
+            self._update_parent = None
+            if self._active:
+                self._arm()
 
     def _on_update_checked(self, result, error):
         if not self._active:
@@ -810,16 +831,23 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
         if error is not None:
             self._finish_update(error)
             return
-        package = result["Package"]
-        if package is None:
-            ui.message(tr("Brak dostępnych aktualizacji Trash cleaner."))
-            self._finish_update()
+        if result["Package"] is None:
+            try:
+                self._update_message(tr("NVDA Cleaner {0} jest aktualny.").format(result["Current"]))
+            finally:
+                self._finish_update()
             return
+        self._offer_update(result)
+
+    def _offer_update(self, result):
+        package = result["Package"]
         version = package["Version"]
-        prompt = tr("Dostępna jest wersja {0}. Obecna wersja to {1}.").format(version, result['Current'])
-        if package["Notes"]:
-            prompt += "\n\n" + package["Notes"]
-        prompt += tr("\n\nCzy pobrać i zainstalować aktualizację?")
+        notes = package["Notes"] or tr("Brak informacji o zmianach.")
+        prompt = "\n\n".join((
+            tr("Dostępna jest wersja {0}. Obecna wersja to {1}.").format(version, result["Current"]),
+            tr("Co nowego w tej wersji") + "\n" + notes,
+            tr("Czy pobrać i zainstalować aktualizację?"),
+        ))
         answer = self._update_message(prompt, wx.YES_NO | wx.NO_DEFAULT | wx.ICON_QUESTION)
         if answer != wx.YES or not self._active:
             self._finish_update()
@@ -844,7 +872,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
             error = failure
         finally:
             self._run_update_request("--archive-addon-update",
-                                     lambda archived, failure: self._on_update_archived(error, failure),
+                                     lambda archived, failure: self._on_update_archived(version, error, failure),
                                      [version, result["Token"]])
 
     def _install_verified_update(self, path, version):
@@ -856,13 +884,13 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 
         existing = [addon for addon in addonHandler.getAvailableAddons() if addon.name == ADDON_ID]
         if any(addon.isPendingInstall for addon in existing):
-            ui.message(tr("Uruchom ponownie NVDA, aby zastosować aktualizację Trash cleaner."))
+            ui.message(tr("Uruchom ponownie NVDA, aby zastosować aktualizację NVDA Cleaner."))
             return
         current = next((addon for addon in existing if addon.isInstalled and Path(addon.path).resolve() == ADDON_DIR), None)
         if current is None or current.isPendingRemove:
-            raise ValueError(tr("NVDA nie może teraz zastąpić bieżącej instalacji Trash cleaner."))
+            raise ValueError(tr("NVDA nie może teraz zastąpić bieżącej instalacji NVDA Cleaner."))
         if tuple(map(int, version.split("."))) <= tuple(map(int, current.manifest["version"].split("."))):
-            ui.message(tr("Brak dostępnych aktualizacji Trash cleaner."))
+            self._update_message(tr("NVDA Cleaner {0} jest aktualny.").format(current.manifest["version"]))
             return
 
         frame = gui.mainFrame
@@ -873,14 +901,19 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
         finally:
             frame.postPopup()
 
-    def _on_update_archived(self, install_error, archive_error):
-        if archive_error is not None and self._active:
-            self._update_message(tr("Nie udało się przenieść paczki do Trash. {0}").format(archive_error), wx.OK | wx.ICON_WARNING)
-        self._finish_update(install_error)
-        if self._active and self._update_installed and self._update_message(
-            tr("Aktualizacja została zainstalowana. Czy teraz uruchomić ponownie NVDA?"),
-            wx.YES_NO | wx.NO_DEFAULT | wx.ICON_QUESTION,
-        ) == wx.YES:
+    def _on_update_archived(self, version, install_error, archive_error):
+        restart = False
+        try:
+            if archive_error is not None and self._active:
+                self._update_message(tr("Nie udało się przenieść paczki do Trash. {0}").format(archive_error), wx.OK | wx.ICON_WARNING)
+            if self._active and self._update_installed:
+                restart = self._update_message(
+                    tr("Zainstalowano NVDA Cleaner {0}. Czy teraz uruchomić ponownie NVDA?").format(version),
+                    wx.YES_NO | wx.NO_DEFAULT | wx.ICON_QUESTION,
+                ) == wx.YES
+        finally:
+            self._finish_update(install_error)
+        if restart and self._active:
             core.restart()
 
     def save_settings(self, key: str, manual: Selection, automatic: Selection,
@@ -920,7 +953,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 
     def _report_schedule_error(self) -> None:
         if self._active:
-            ui.message(tr("Nie udało się odczytać harmonogramu Trash cleaner. Automatyczne czyszczenie jest wyłączone."))
+            ui.message(tr("Nie udało się odczytać harmonogramu NVDA Cleaner. Automatyczne czyszczenie jest wyłączone."))
 
     def _on_startup(self) -> None:
         self._startup_pending = self.schedule.key == STARTUP and bool(self.schedule.automatic.targets)
@@ -963,8 +996,8 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
             try:
                 next_schedule.write(SCHEDULE_PATH)
             except OSError:
-                log.exception("Trash cleaner could not save the next automatic cleanup time")
-                ui.message(tr("Trash cleaner wstrzymał automat. Zapis terminu czyszczenia się nie powiódł."))
+                log.exception("NVDA Cleaner could not save the next automatic cleanup time")
+                ui.message(tr("NVDA Cleaner wstrzymał automat. Zapis terminu czyszczenia się nie powiódł."))
                 return
             self.schedule = next_schedule
         else:
@@ -973,7 +1006,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
         self._start("automatic")
 
     @script(
-        description=tr("Pokazuje raport Trash cleaner i pyta o potwierdzenie czyszczenia."),
+        description=tr("Pokazuje raport NVDA Cleaner i pyta o potwierdzenie czyszczenia."),
         category=TITLE,
         gesture="kb:NVDA+delete",
     )
@@ -1001,13 +1034,13 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
             return
         if self._operation is not None or self._updating:
             if mode != "automatic":
-                ui.message(tr("Trash cleaner jest w trakcie pracy."))
+                ui.message(tr("NVDA Cleaner jest w trakcie pracy."))
             return
         self._stop_timer()
         selection = self.schedule.automatic if mode == "automatic" else self.schedule.manual
         if mode == "interactive":
             if self._settings_error:
-                ui.message(tr("Sprawdź ustawienia Trash cleaner przed czyszczeniem interaktywnym."))
+                ui.message(tr("Sprawdź ustawienia NVDA Cleaner przed czyszczeniem interaktywnym."))
                 self._arm()
                 return
             targets = ALL_TARGETS + tuple(folder.id for folder in self.schedule.custom)
@@ -1052,9 +1085,9 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
             finally:
                 frame.postPopup()
         except Exception:
-            log.exception("Trash cleaner could not open its report dialog")
+            log.exception("NVDA Cleaner could not open its report dialog")
             if self._active:
-                ui.message(tr("Nie udało się otworzyć raportu Trash cleaner."))
+                ui.message(tr("Nie udało się otworzyć raportu NVDA Cleaner."))
         finally:
             self._dialog = None
             operation.answer(accepted and self._active, selected_locations=selected)
@@ -1082,9 +1115,9 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
             finally:
                 frame.postPopup()
         except Exception:
-            log.exception("Trash cleaner could not open the completion dialog")
+            log.exception("NVDA Cleaner could not open the completion dialog")
             if self._active:
-                ui.message(tr("Nie udało się otworzyć podsumowania Trash cleaner."))
+                ui.message(tr("Nie udało się otworzyć podsumowania NVDA Cleaner."))
         finally:
             self._dialog = None
             operation.answer(save_report and self._active, save_log=save_log and self._active)
@@ -1110,27 +1143,28 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
             return
         self._operation = None
         if error is not None:
-            log.error("Trash cleaner engine failed: %s", error)
+            log.error("NVDA Cleaner engine failed: %s", error)
             if operation.mode != "automatic" or not self._error_reported:
-                ui.message(tr("Błąd Trash cleaner. Szczegóły są w dzienniku NVDA."))
+                ui.message(tr("Błąd NVDA Cleaner. Szczegóły są w dzienniku NVDA."))
             self._error_reported = True
         elif result is not None:
             self._error_reported = False
             self._last_notes = result["Notes"]
             messages = []
             if result["Issues"]:
-                log.warning("Trash cleaner %s cleanup:\n%s", operation.mode, self._last_notes)
+                log.warning("NVDA Cleaner %s cleanup:\n%s", operation.mode, self._last_notes)
             if operation.mode in ("automatic", "quick"):
                 if not operation.presented_result:
                     messages.append(result["Summary"])
             elif not operation.presented_result:
                 messages.append(" ".join(line for line in result["Speech"].splitlines() if line))
             if self._last_notes:
-                messages.append(tr("Szczegóły są w ustawieniach Trash cleaner, Ostatnie uwagi."))
+                messages.append(tr("Szczegóły są w ustawieniach NVDA Cleaner, Ostatnie uwagi."))
                 if result["NotesStatus"]:
                     messages.append(result["NotesStatus"])
             if result["ReportStatus"]:
                 messages.append(result["ReportStatus"])
             if messages:
                 ui.message(" ".join(messages))
+        self._offer_pending_update()
         self._arm()

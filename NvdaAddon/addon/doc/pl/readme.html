@@ -2,10 +2,10 @@
 <html lang="pl">
 <head>
   <meta charset="utf-8">
-  <title>Trash cleaner dla NVDA</title>
+  <title>NVDA Cleaner dla NVDA</title>
 </head>
 <body>
-  <h1>Trash cleaner dla NVDA</h1>
+  <h1>NVDA Cleaner dla NVDA</h1>
   <p>Dodatek wymaga NVDA 2026.1 lub nowszego na Windows x64 i .NET Runtime 10. .NET Desktop Runtime 10 również spełnia ten wymóg.</p>
   <p>Dodatek skanuje wybrane miejsca na dysku. Dla <code>work\Trash</code> trwałe usuwanie obejmuje zawartość bezpośrednich podfolderów, a sam folder, podfoldery i pliki leżące bezpośrednio w <code>work\Trash</code> są zachowywane. Silnik pomija dowiązania i inne punkty ponownej analizy.</p>
   <h2>Skróty</h2>
@@ -14,9 +14,9 @@
     <li><kbd>NVDA+Shift+Delete</kbd> czyści od razu. NVDA odczytuje ten sam krótki wynik co po automatycznym cyklu, czyli liczbę usuniętych plików, folderów i rozmiar danych.</li>
     <li><kbd>Ctrl+NVDA+Delete</kbd> otwiera <strong>Czyszczenie interaktywne</strong>. Lista podaje opisy, ścieżki i rozmiar danych do usunięcia w dostępnych miejscach. Wszystkie znalezione pozycje są początkowo zaznaczone. Zmień zaznaczenie spacją lub przyciskami <strong>Zaznacz wszystkie</strong> i <strong>Odznacz wszystkie</strong>, a następnie wybierz <strong>Usuń wybrane</strong>. Obowiązują wyjątki, próg wieku dla skrótów i dotychczasowe ustawienia raportowania.</li>
   </ul>
-  <p>Skróty można zmienić w <strong>Preferencje → Zdarzenia wejścia → Trash cleaner</strong>.</p>
+  <p>Skróty można zmienić w <strong>Preferencje → Zdarzenia wejścia → NVDA Cleaner</strong>.</p>
   <h2>Automatyczne czyszczenie</h2>
-  <p>Domyślnie automatyczne czyszczenie jest ustawione na <strong>Nigdy</strong>. W <strong>Preferencje → Ustawienia → Trash cleaner</strong> możesz wybrać interwał albo czyszczenie przy każdym uruchomieniu NVDA. Tryb uruchomieniowy zadziała od następnego startu NVDA.</p>
+  <p>Domyślnie automatyczne czyszczenie jest ustawione na <strong>Nigdy</strong>. W <strong>Preferencje → Ustawienia → NVDA Cleaner</strong> możesz wybrać interwał albo czyszczenie przy każdym uruchomieniu NVDA. Tryb uruchomieniowy zadziała od następnego startu NVDA.</p>
   <p>Dodatek pamięta kolejny termin między uruchomieniami. Jeśli podczas przerwy w działaniu NVDA minie termin, po uruchomieniu dodatek wykona jedno czyszczenie i ustali nowy termin. Okresy miesięczne i rok są liczone według kalendarza. Po automatycznym cyklu NVDA odczytuje liczbę usuniętych plików, folderów i ich rozmiar.</p>
   <h2>Miejsca czyszczenia</h2>
   <p>Lista <strong>Miejsca czyszczenia skrótami</strong> obowiązuje dla obu skrótów. Lista <strong>Miejsca czyszczenia automatycznego</strong> obowiązuje dla zaplanowanych cykli. Góra i dół przenoszą fokus między pozycjami, a Spacja zmienia zaznaczenie. Każda lista ma własne przyciski zaznaczania i odznaczania wszystkich pozycji.</p>
@@ -62,9 +62,9 @@
   <p>Domyślnie odznaczone pole <strong>Pytaj o zapisanie dziennika błędów po czyszczeniu</strong> działa przy obu skrótach i cyklach automatycznych. Pytanie pojawia się, gdy są uwagi oczekujące na zapis. Aby zapisywać tylko po potwierdzeniu, odznacz automatyczny zapis dziennika. Pytanie o raport TXT jest oddzielne.</p>
   <h2>Aktualizacje</h2>
   <p>Przyciskiem <strong>Sprawdź aktualizacje…</strong> w ustawieniach możesz sprawdzić najnowsze stabilne wydanie na GitHubie. Dodatek pokazuje opis zmian i raz pyta o zgodę na pobranie i instalację. Przed instalacją sprawdza rozmiar, sumę SHA-256, nazwę, wersję i zgodność paczki z NVDA. Po instalacji pojawia się pytanie o restart NVDA.</p>
-  <p>Domyślnie NVDA sprawdza aktualizacje przy uruchomieniu oraz co godzinę. W ustawieniach możesz wyłączyć sprawdzanie przy uruchomieniu i zmienić interwał na 2–12 godzin, dobę lub <strong>Nigdy</strong>. Automatyczne sprawdzanie powiadamia o wersji dostępnej do pobrania.</p>
+  <p>Domyślnie dodatek sprawdza aktualizacje przy uruchomieniu NVDA oraz co godzinę. W ustawieniach możesz wyłączyć sprawdzanie przy uruchomieniu i zmienić interwał na 2–12 godzin, dobę lub <strong>Nigdy</strong>. Gdy automatyczne sprawdzanie wykryje nową wersję, dodatek otwiera okno z opisem zmian i pytaniem o pobranie oraz instalację. Jeśli trwa czyszczenie, dodatek zada pytanie po jego zakończeniu.</p>
   <p>Przy aktualizacji dotychczasowe zaznaczenia są zachowywane. Nowe pozycje fabryczne można zaznaczyć osobno.</p>
   <h2>Autorzy i podziękowania</h2>
-  <p>Updater provided by Proszczok. Przebieg aktualizacji z <a href="https://github.com/proszczok2002/AudioHebel">AudioHebla</a> dostosowano do Trash cleaner i wydań GitHuba.</p>
+  <p>Updater provided by Proszczok. Przebieg aktualizacji z <a href="https://github.com/proszczok2002/AudioHebel">AudioHebla</a> dostosowano do NVDA Cleaner i wydań GitHuba.</p>
 </body>
 </html>
