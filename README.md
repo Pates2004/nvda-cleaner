@@ -15,18 +15,20 @@ Aplikacja Trash cleaner i dodatek NVDA Cleaner porządkują wybrane foldery tymc
 
 ## Pobranie i instalacja
 
-Obie paczki są w [wydaniach GitHub](https://github.com/Pates2004/trash-cleaner/releases).
+Obie paczki są dostępne do pobrania. [Wydania GitHub](https://github.com/Pates2004/nvda-cleaner/releases)
 
 - **Aplikacja Windows.** Rozpakuj `trash-cleaner-windows-x64.zip` i uruchom `Trash cleaner.exe`. Zachowaj wszystkie rozpakowane pliki w jednym folderze.
 - **Dodatek NVDA Cleaner.** Otwórz `trashCleaner-<wersja>.nvda-addon`, potwierdź instalację i uruchom ponownie NVDA. Ustawienia i skróty znajdziesz w kategorii **NVDA Cleaner** w ustawieniach NVDA i Zdarzeniach wejścia. [Pomoc po polsku](NvdaAddon/addon/doc/pl/readme.html), [pomoc po angielsku](NvdaAddon/addon/doc/en/readme.html)
 
-W **Sklepie z dodatkami** wybierz **NVDA Cleaner** na liście zainstalowanych dodatków. Akcja **Strona internetowa** otwiera stronę projektu. [Repozytorium projektu](https://github.com/Pates2004/trash-cleaner)
+W **Sklepie z dodatkami** wybierz **NVDA Cleaner** na liście zainstalowanych dodatków. Akcja **Strona internetowa** otwiera stronę projektu. [Repozytorium projektu](https://github.com/Pates2004/nvda-cleaner)
 
 ## Aktualizacje
 
 W obu wersjach użyj przycisku **Sprawdź aktualizacje…** w ustawieniach. Obie wersje sprawdzają najnowsze stabilne wydanie na GitHubie. Pobranie wymaga potwierdzenia, a przed instalacją program sprawdza rozmiar i sumę SHA-256 paczki. Aplikacja uruchamia się ponownie po podmianie plików. Dodatek korzysta z instalatora NVDA i pyta o ponowne uruchomienie czytnika.
 
 W ustawieniach możesz wybrać sprawdzanie co godzinę, co 2–12 godzin, co dzień lub nigdy. Domyślnie obie wersje sprawdzają co godzinę, gdy są uruchomione. NVDA Cleaner sprawdza również przy uruchomieniu NVDA. Gdy dodatek wykryje nową wersję, otwiera okno z opisem zmian i pytaniem o pobranie oraz instalację. Aplikacja Windows powiadamia o nowej wersji, którą możesz zainstalować przez **Sprawdź aktualizacje…**.
+
+Po zmianie nazwy repozytorium przejdź z wersji 1.9.8 lub starszej przez ręczne pobranie aktualnego wydania. Od wersji 1.9.9 oba aktualizatory korzystają ze stałego identyfikatora repozytorium. [Aktualne wydanie](https://github.com/Pates2004/nvda-cleaner/releases/latest)
 
 Zużyte paczki i pliki robocze trafiają do podfolderu `work\Trash\Trash\Aktualizacje` na dysku D, jeśli jest tam `work\Trash`. W przeciwnym razie używany jest dysk systemowy.
 

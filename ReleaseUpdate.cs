@@ -11,7 +11,9 @@ internal sealed record ReleasePackage(string Version, string Name, long Size, st
 
 internal static partial class ReleaseUpdate
 {
-    private const string Repository = "Pates2004/trash-cleaner";
+    private const long RepositoryId = 1492772534;
+    private const string Repository = "Pates2004/nvda-cleaner";
+    private const string PreviousRepository = "Pates2004/trash-cleaner";
     private const int MaxPackageBytes = 32 * 1024 * 1024;
     private static readonly HttpClient Http = new(new HttpClientHandler { AllowAutoRedirect = false })
     {
@@ -37,7 +39,7 @@ internal static partial class ReleaseUpdate
     public static async Task<ReleasePackage?> CheckAsync(bool addon)
     {
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(15));
-        using HttpRequestMessage request = new(HttpMethod.Get, $"https://api.github.com/repos/{Repository}/releases/latest");
+        using HttpRequestMessage request = new(HttpMethod.Get, $"https://api.github.com/repositories/{RepositoryId}/releases/latest");
         request.Headers.Accept.ParseAdd("application/vnd.github+json");
         request.Headers.Add("X-GitHub-Api-Version", "2026-03-10");
         using HttpResponseMessage response = await Http.SendAsync(request, timeout.Token);
@@ -68,7 +70,9 @@ internal static partial class ReleaseUpdate
             notes = notes[..1200].TrimEnd() + "…";
 
         string name = addon ? AddonName(version) : "trash-cleaner-windows-x64.zip";
-        string url = $"https://github.com/{Repository}/releases/download/{tag}/{name}";
+        string assetPath = $"releases/download/{tag}/{name}";
+        string currentUrl = $"https://github.com/{Repository}/{assetPath}";
+        string previousUrl = $"https://github.com/{PreviousRepository}/{assetPath}";
         ReleasePackage? result = null;
         foreach (JsonElement asset in release.GetProperty("assets").EnumerateArray())
         {
@@ -76,9 +80,10 @@ internal static partial class ReleaseUpdate
                 continue;
             long size = asset.GetProperty("size").GetInt64();
             string digest = asset.GetProperty("digest").GetString() ?? "";
+            string url = asset.GetProperty("browser_download_url").GetString() ?? "";
             if (result is not null || size is <= 0 or > MaxPackageBytes || !DigestFormat().IsMatch(digest)
                 || asset.GetProperty("state").GetString() != "uploaded"
-                || asset.GetProperty("browser_download_url").GetString() != url)
+                || (url != currentUrl && url != previousUrl))
                 throw new InvalidDataException(LocalText.Get("GitHub zwrócił nieprawidłowe dane paczki."));
             result = new(version, name, size, digest[7..], new Uri(url), notes);
         }
