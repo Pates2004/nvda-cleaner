@@ -25,7 +25,7 @@ internal sealed class InteractiveCleanupForm : Form
         string intro = rows.Length > 0 ? "Zaznacz miejsca, z których chcesz trwale usunąć pliki." : "Brak rzeczy do usunięcia.";
         if (scan.Issues.Count > 0)
             intro += $" Uwagi ze skanowania — {scan.Issues.Count}.";
-        if (repairPermissions && scan.Drives.Any(plan => plan.Removable.HasEntries && plan.Location.AllowsPermissionRepair))
+        if (repairPermissions && scan.CanRepairPermissions)
             intro += " Przy odmowie dostępu program może tymczasowo zdjąć zakaz usuwania z Twoich plików.";
 
         TableLayoutPanel layout = new() { ColumnCount = 1, RowCount = 3, Dock = DockStyle.Fill, Padding = new Padding(12) };

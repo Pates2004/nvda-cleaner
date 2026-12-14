@@ -139,7 +139,7 @@ internal static class EngineProgram
                 : ReportText.Summary(scan, includePreservedFolders: options.IncludePreservedFolders),
             Text = ReportText.Create(scan, cleanup: null, includePreservedFolders: options.IncludePreservedFolders),
             CanClean = canClean,
-            CanRepairPermissions = scan.Drives.Any(plan => plan.Removable.HasEntries && plan.Location.AllowsPermissionRepair),
+            scan.CanRepairPermissions,
             Issues = scan.Issues.Count,
             Locations = ReportText.InteractiveLocations(scan)
         });

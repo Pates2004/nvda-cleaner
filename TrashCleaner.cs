@@ -40,6 +40,8 @@ internal sealed record DrivePlan(
 
 internal sealed record ScanResult(List<DrivePlan> Drives, Issues Issues)
 {
+    public bool CanRepairPermissions => Drives.Any(plan => plan.Removable.Files > 0 && plan.Location.AllowsPermissionRepair);
+
     public ScanResult SelectLocations(IEnumerable<int> indices)
     {
         HashSet<int> seen = [];

@@ -20,6 +20,8 @@ Obie paczki są w [wydaniach GitHub](https://github.com/Pates2004/trash-cleaner/
 - **Aplikacja Windows.** Rozpakuj `trash-cleaner-windows-x64.zip` i uruchom `Trash cleaner.exe`. Zachowaj wszystkie rozpakowane pliki w jednym folderze.
 - **Dodatek NVDA.** Otwórz `trashCleaner-<wersja>.nvda-addon`, potwierdź instalację i uruchom ponownie NVDA. Ustawienia znajdziesz w kategorii **Trash cleaner**. Skróty możesz zmienić w **Zdarzeniach wejścia**. Pomoc jest dostępna [po polsku](NvdaAddon/addon/doc/pl/readme.html) i [po angielsku](NvdaAddon/addon/doc/en/readme.html).
 
+W **Sklepie z dodatkami** wybierz **Trash cleaner** na liście zainstalowanych dodatków. Akcja **Strona internetowa** otwiera [repozytorium projektu](https://github.com/Pates2004/trash-cleaner).
+
 ## Aktualizacje
 
 W obu wersjach użyj przycisku **Sprawdź aktualizacje…** w ustawieniach. Obie wersje sprawdzają najnowsze stabilne wydanie na GitHubie. Pobranie wymaga potwierdzenia, a przed instalacją program sprawdza rozmiar i sumę SHA-256 paczki. Aplikacja uruchamia się ponownie po podmianie plików. Dodatek korzysta z instalatora NVDA i pyta o ponowne uruchomienie czytnika.

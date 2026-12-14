@@ -164,8 +164,7 @@ internal sealed class MainForm : Form
         if (!removable.HasEntries)
             return;
 
-        bool repairPermissions = selectedTargets.RepairPermissions
-            && scan.Drives.Any(plan => plan.Removable.HasEntries && plan.Location.AllowsPermissionRepair);
+        bool repairPermissions = selectedTargets.RepairPermissions && scan.CanRepairPermissions;
         string confirmation = ReportText.Confirmation(scan, selectedTargets.Reporting.IncludePreservedFolders);
         if (repairPermissions)
             confirmation += Environment.NewLine + "Przy odmowie dostępu program może tymczasowo zdjąć zakaz usuwania z Twoich plików.";
@@ -198,7 +197,7 @@ internal sealed class MainForm : Form
             {
                 ScanResult picked = dialog.Selection;
                 if (picked.Drives.Count > 0)
-                    await CleanPlannedLocations(picked, selection.RepairPermissions);
+                    await CleanPlannedLocations(picked, selection.RepairPermissions && picked.CanRepairPermissions);
             }
             else
                 await Scan();
