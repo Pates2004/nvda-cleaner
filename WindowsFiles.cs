@@ -142,6 +142,90 @@ internal static unsafe partial class WindowsFiles
             info.LinkCount);
     }
 
+    internal static string? ReadBrokenJunctionTarget(SafeFileHandle handle)
+    {
+        const uint getReparsePoint = 0x000900A8;
+        const uint mountPointTag = 0xA0000003;
+        const int pathOffset = 16;
+        Span<byte> data = stackalloc byte[16 * 1024];
+        fixed (byte* buffer = data)
+        {
+            if (DeviceIoControl(handle, getReparsePoint, 0, 0, buffer, (uint)data.Length, out uint size, 0) == 0
+                || size < pathOffset || size > data.Length
+                || BinaryPrimitives.ReadUInt32LittleEndian(data) != mountPointTag)
+                return null;
+
+            int length = BinaryPrimitives.ReadUInt16LittleEndian(data[4..]) + 8;
+            int start = pathOffset + BinaryPrimitives.ReadUInt16LittleEndian(data[8..]);
+            int bytes = BinaryPrimitives.ReadUInt16LittleEndian(data[10..]);
+            if (length > size || start + bytes > length || ((start | bytes) & 1) != 0)
+                return null;
+
+            ReadOnlySpan<char> target = MemoryMarshal.Cast<byte, char>(data.Slice(start, bytes));
+            // A volume mount uses the same tag. Only a drive-letter directory junction is eligible.
+            if (target.Length <= 7 || !target.StartsWith(@"\??\", StringComparison.Ordinal)
+                || !char.IsAsciiLetter(target[4]) || target[5] != ':' || target[6] != '\\'
+                || target[7..].ContainsAny("\0/:"))
+                return null;
+
+            string path = new(target[4..]);
+            return HasMissingTarget(path) ? path : null;
+        }
+    }
+
+    private static bool HasMissingTarget(string path)
+    {
+        string[] components = path[3..].Split('\\');
+        if (components.Any(name => name.Length == 0 || name is "." or ".."))
+            return false;
+
+        SafeFileHandle? current = null;
+        try
+        {
+            string drive = path[..3];
+            if (new DriveInfo(drive).DriveType != DriveType.Fixed)
+                return false;
+            current = OpenRoot(drive);
+            foreach (string component in components)
+            {
+                if (ReadMetadata(current).IsReparsePoint)
+                    return false;
+                try
+                {
+                    SafeFileHandle next = OpenChild(current, component, directory: true, ignoreCase: true);
+                    current.Dispose();
+                    current = next;
+                }
+                catch (Win32Exception error) when (error.NativeErrorCode is 2 or 3)
+                {
+                    return true;
+                }
+            }
+        }
+        catch (Exception error) when (error is Win32Exception or IOException or UnauthorizedAccessException)
+        {
+            // An inaccessible or disconnected destination isn't proof of a broken junction.
+        }
+        finally
+        {
+            current?.Dispose();
+        }
+        return false;
+    }
+
+    internal static Metadata VerifyBrokenJunction(SafeFileHandle handle, Metadata expected, string target)
+    {
+        Metadata current = ReadMetadata(handle);
+        if (!current.IsDirectory || !current.IsReparsePoint || current.Key != expected.Key
+            || current.Created != expected.Created || ReadBrokenJunctionTarget(handle) != target)
+            throw new IOException(LocalText.Get("Dowiązanie lub jego cel zmieniły się od skanowania. Pominięto je."));
+        return current;
+    }
+
+    [LibraryImport("kernel32.dll")]
+    private static partial int DeviceIoControl(SafeFileHandle handle, uint controlCode, nint input, uint inputSize,
+        byte* output, uint outputSize, out uint bytesReturned, nint overlapped);
+
     internal static long? TryReadAllocatedBytes(SafeFileHandle handle, FileAttributes attributes)
     {
         if ((attributes & (FileAttributes.SparseFile | FileAttributes.Compressed)) != 0)

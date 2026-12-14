@@ -22,16 +22,17 @@ internal sealed class Issues
     public void Add(string path, Exception error) => Add(path, LocalText.Error(error).TrimEnd());
 }
 
-internal sealed class Entry(string name, Metadata metadata, bool canRemove)
+internal sealed class Entry(string name, Metadata metadata, bool canRemove, string? brokenJunctionTarget = null)
 {
     public string Name { get; } = name;
     public Metadata Metadata { get; } = metadata;
     public bool CanRemove { get; set; } = canRemove;
-    public List<Entry>? Children { get; } = metadata.IsDirectory ? [] : null;
+    public string? BrokenJunctionTarget { get; } = brokenJunctionTarget;
+    public List<Entry>? Children { get; } = metadata.IsDirectory && brokenJunctionTarget is null ? [] : null;
 }
 
 internal sealed record DrivePlan(
-    CleanupLocation Location, Metadata[] Anchors, Entry Root, Counts Total, Counts Removable)
+    CleanupLocation Location, Metadata[] Anchors, Entry Root, Counts Total, Counts Removable, long PreservedFolders)
 {
     public string Path => Location.Path;
     public Issues ScanIssues { get; init; } = new();
@@ -121,8 +122,9 @@ internal static class Cleaner
                     continue;
                 location.EnsureAvailable?.Invoke();
                 Entry root = new(location.Components[^1], anchors[^1], canRemove: false);
-                (Counts total, Counts removable) = ScanTree(root, chain.Last, location, physical, scannedRoots, reservedPaths, locationIssues);
-                drives.Add(new(location, chain.Metadata, root, total, removable) { ScanIssues = locationIssues });
+                var (total, removable, preservedFolders) = ScanTree(root, chain.Last, location,
+                    physical, scannedRoots, reservedPaths, locationIssues);
+                drives.Add(new(location, chain.Metadata, root, total, removable, preservedFolders) { ScanIssues = locationIssues });
             }
             catch (Win32Exception error) when (IsMissing(error) || error.NativeErrorCode == 21)
             {
@@ -147,12 +149,13 @@ internal static class Cleaner
         return chain.CustomPath!;
     }
 
-    private static (Counts Total, Counts Removable) ScanTree(
+    private static (Counts Total, Counts Removable, long PreservedFolders) ScanTree(
         Entry root, SafeFileHandle trash, CleanupLocation location, string? physicalRoot, HashSet<FileKey> scannedRoots,
         HashSet<string> reservedPaths, Issues issues)
     {
         Tally total = new();
         Tally removable = new();
+        long preservedFolders = 0;
         Stack<ScanFrame> pending = new();
         try
         {
@@ -199,17 +202,26 @@ internal static class Cleaner
                     }
 
                     total.Add(metadata);
+                    bool withinScope = !location.PreserveTopFolders || pending.Count > 1;
+                    if (isDirectory && !withinScope)
+                        preservedFolders++;
+
+                    string? brokenJunctionTarget = null;
                     if (metadata.IsReparsePoint)
                     {
-                        frame.Entry.CanRemove = false;
-                        issues.Add(path, LocalText.Get("Pominięto dowiązanie lub inny punkt ponownej analizy."));
-                        continue;
+                        if (isDirectory && withinScope && location.RemoveBrokenJunctions)
+                            brokenJunctionTarget = ReadBrokenJunctionTarget(handle);
+                        if (brokenJunctionTarget is null)
+                        {
+                            frame.Entry.CanRemove = false;
+                            issues.Add(path, LocalText.Get("Pominięto dowiązanie lub inny punkt ponownej analizy."));
+                            continue;
+                        }
                     }
 
-                    bool withinScope = !location.PreserveTopFolders || pending.Count > 1;
                     bool oldEnough = metadata.Created <= cutoff && metadata.LastWrite <= cutoff;
                     bool canRemove = withinScope && oldEnough && (location.DirectFileFilter is null || metadata.LinkCount == 1);
-                    if (isDirectory)
+                    if (isDirectory && brokenJunctionTarget is null)
                     {
                         List<(string, bool)> names = ReadDirectory(handle);
                         Entry directory = new(name, metadata, canRemove);
@@ -219,7 +231,7 @@ internal static class Cleaner
                     }
                     else if (canRemove)
                     {
-                        frame.Entry.Children!.Add(new(name, metadata, canRemove: true));
+                        frame.Entry.Children!.Add(new(name, metadata, canRemove: true, brokenJunctionTarget));
                         removable.Add(metadata);
                     }
                     else
@@ -244,7 +256,7 @@ internal static class Cleaner
                 frame.Handle.Dispose();
         }
 
-        return (total.Counts, removable.Counts);
+        return (total.Counts, removable.Counts, preservedFolders);
     }
 
     public static CleanupResult Clean(ScanResult scan) => Clean(scan, repairPermissions: false);
@@ -353,7 +365,9 @@ internal static class Cleaner
             try
             {
                 using SafeFileHandle handle = OpenForDelete(parent, entry.Name, entry.Metadata, repairPermissions);
-                Metadata current = Verify(handle, entry.Metadata);
+                Metadata current = entry.BrokenJunctionTarget is null
+                    ? Verify(handle, entry.Metadata)
+                    : VerifyBrokenJunction(handle, entry.Metadata, entry.BrokenJunctionTarget);
                 if (location.DirectFileFilter is not null && current.LinkCount != 1)
                     throw new IOException(LocalText.Get("Element ma dowiązanie twarde. Pominięto go."));
                 long? freedBytes = details?.EstimatedFreedBytes is not null && !current.IsDirectory && current.LinkCount == 1

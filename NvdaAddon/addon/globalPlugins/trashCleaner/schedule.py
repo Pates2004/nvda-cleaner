@@ -175,6 +175,7 @@ class Reporting:
     ask_to_save: bool = False
     log_errors: bool = True
     ask_to_save_log: bool = False
+    include_preserved_folders: bool = False
 
     @property
     def enabled(self) -> bool:
@@ -185,14 +186,16 @@ class Reporting:
         if not isinstance(data, dict):
             raise ValueError("Invalid report settings")
         options = [data.get(key, False) for key in ("showSummary", "autoSave", "askToSave")]
-        options.extend((data.get("logErrors", True), data.get("askToSaveLog", False)))
+        options.extend((data.get("logErrors", True), data.get("askToSaveLog", False),
+                        data.get("includePreservedFolders", False)))
         if any(type(value) is not bool for value in options):
             raise ValueError("Invalid report option")
         return cls(*options)
 
     def to_json(self) -> dict:
         return {"showSummary": self.show_summary, "autoSave": self.auto_save, "askToSave": self.ask_to_save,
-                "logErrors": self.log_errors, "askToSaveLog": self.ask_to_save_log}
+                "logErrors": self.log_errors, "askToSaveLog": self.ask_to_save_log,
+                "includePreservedFolders": self.include_preserved_folders}
 
 
 UPDATE_FREQUENCIES = (
@@ -232,15 +235,17 @@ class Schedule:
     reporting: Reporting = Reporting()
     updates: UpdatePreferences = UpdatePreferences()
     repair_permissions: bool = False
+    remove_broken_junctions: bool = True
 
     @classmethod
     def starting_at(cls, key: str, now: float,
                     manual: Selection, automatic: Selection,
                     custom: tuple[CustomFolder, ...] = (), hidden: tuple[str, ...] = (),
                     exclusions: tuple[ExcludedPath, ...] = (), reporting: Reporting = Reporting(),
-                    updates: UpdatePreferences = UpdatePreferences(), repair_permissions: bool = False) -> "Schedule":
+                    updates: UpdatePreferences = UpdatePreferences(), repair_permissions: bool = False,
+                    remove_broken_junctions: bool = True) -> "Schedule":
         return cls(key, BY_KEY[key].after(now), manual, automatic, custom, hidden, exclusions, reporting,
-                   updates, repair_permissions)
+                   updates, repair_permissions, remove_broken_junctions)
 
     @classmethod
     def read(cls, path: Path) -> "Schedule":
@@ -277,11 +282,15 @@ class Schedule:
         repair = data.get("repairPermissions", False)
         if type(repair) is not bool:
             raise ValueError("Invalid NTFS permission option")
+        remove_broken_junctions = data.get("removeBrokenJunctions", True)
+        if type(remove_broken_junctions) is not bool:
+            raise ValueError("Invalid broken junction option")
         if key in (STARTUP, NEVER):
             due = None
         elif type(due) not in (int, float) or not 0 < due < 253402300800 or not math.isfinite(due):
             raise ValueError("Invalid schedule deadline")
-        return cls(key, due, manual, automatic, custom, hidden, exclusions, reporting, updates, repair)
+        return cls(key, due, manual, automatic, custom, hidden, exclusions, reporting, updates, repair,
+                   remove_broken_junctions)
 
     def write(self, path: Path) -> None:
         temporary = None
@@ -299,6 +308,7 @@ class Schedule:
                     "reporting": self.reporting.to_json(),
                     "updates": self.updates.to_json(),
                     "repairPermissions": self.repair_permissions,
+                    "removeBrokenJunctions": self.remove_broken_junctions,
                 }, file)
             os.replace(temporary, path)
         finally:

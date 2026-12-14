@@ -124,8 +124,9 @@ internal sealed class MainForm : Form
             currentScan = await Task.Run(() => Cleaner.ScanLocations(resolveLocations(selectedTargets)));
             if (!IsDisposed)
             {
-                string text = ReportText.Create(currentScan, cleanup, cleanupScanIssues);
-                string totals = ReportText.Summary(currentScan, cleanup, cleanupScanIssues);
+                bool includePreservedFolders = selectedTargets.Reporting.IncludePreservedFolders;
+                string text = ReportText.Create(currentScan, cleanup, cleanupScanIssues, includePreservedFolders);
+                string totals = ReportText.Summary(currentScan, cleanup, cleanupScanIssues, includePreservedFolders);
                 if (reportStatus is not null)
                 {
                     text += Environment.NewLine + Environment.NewLine + reportStatus;
@@ -165,7 +166,7 @@ internal sealed class MainForm : Form
 
         bool repairPermissions = selectedTargets.RepairPermissions
             && scan.Drives.Any(plan => plan.Removable.HasEntries && plan.Location.AllowsPermissionRepair);
-        string confirmation = ReportText.Confirmation(scan);
+        string confirmation = ReportText.Confirmation(scan, selectedTargets.Reporting.IncludePreservedFolders);
         if (repairPermissions)
             confirmation += Environment.NewLine + "Przy odmowie dostępu program może tymczasowo zdjąć zakaz usuwania z Twoich plików.";
         DialogResult answer = MessageBox.Show(this, confirmation, "Potwierdzenie czyszczenia",
@@ -189,7 +190,9 @@ internal sealed class MainForm : Form
             if (IsDisposed)
                 return;
 
-            ShowReport(ReportText.Summary(scan), ReportText.Create(scan, cleanup: null));
+            bool includePreservedFolders = selection.Reporting.IncludePreservedFolders;
+            ShowReport(ReportText.Summary(scan, includePreservedFolders: includePreservedFolders),
+                ReportText.Create(scan, cleanup: null, includePreservedFolders: includePreservedFolders));
             using InteractiveCleanupForm dialog = new(scan, selection.RepairPermissions);
             if (dialog.ShowDialog(this) == DialogResult.OK)
             {

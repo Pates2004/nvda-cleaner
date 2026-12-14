@@ -50,6 +50,7 @@ class Operation:
         hidden: tuple[str, ...] = (),
         reporting: Reporting = Reporting(),
         repair_permissions: bool = False,
+        remove_broken_junctions: bool = True,
     ):
         self.mode = mode
         self._executable = executable
@@ -62,6 +63,7 @@ class Operation:
         self._hidden = hidden
         self.reporting = reporting
         self.repair_permissions = repair_permissions
+        self._remove_broken_junctions = remove_broken_junctions
         self.presented_result = False
         self._lock = Lock()
         self._process = None
@@ -106,7 +108,8 @@ class Operation:
                     return
                 use_request = bool(self._custom or self._exclusions or self._hidden
                                    or self.reporting.enabled or not self.reporting.log_errors
-                                   or self.reporting.ask_to_save_log)
+                                   or self.reporting.ask_to_save_log or self.reporting.include_preserved_folders
+                                   or not self._remove_broken_junctions)
                 args = ["--request"] if use_request else [
                     "--targets", ",".join(self._selection.targets), "--min-age", str(self._selection.age_days)
                 ]
@@ -127,6 +130,7 @@ class Operation:
                             "exclusions": self._exclusions,
                             "hiddenTargets": self._hidden,
                             "reporting": self.reporting.to_json(),
+                            "removeBrokenJunctions": self._remove_broken_junctions,
                         }) + "\n")
                         process.stdin.flush()
                     report = self._read(process, "preview")

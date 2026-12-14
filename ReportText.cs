@@ -14,10 +14,14 @@ internal static class ReportText
     public static Counts Removable(ScanResult scan) =>
         scan.Drives.Aggregate(new Counts(), (sum, drive) => sum + drive.Removable);
 
-    private static Counts Total(ScanResult scan) =>
-        scan.Drives.Aggregate(new Counts(), (sum, drive) => sum + drive.Total);
+    private static Counts Found(DrivePlan drive, bool includePreservedFolders) =>
+        includePreservedFolders ? drive.Total : drive.Total with { Folders = drive.Total.Folders - drive.PreservedFolders };
 
-    public static string Create(ScanResult scan, CleanupResult? cleanup, Issues? cleanupScanIssues = null)
+    private static Counts Found(ScanResult scan, bool includePreservedFolders) =>
+        scan.Drives.Aggregate(new Counts(), (sum, drive) => sum + Found(drive, includePreservedFolders));
+
+    public static string Create(ScanResult scan, CleanupResult? cleanup, Issues? cleanupScanIssues = null,
+        bool includePreservedFolders = false)
     {
         StringBuilder text = new();
         if (cleanup is not null)
@@ -33,13 +37,13 @@ internal static class ReportText
         foreach (DrivePlan drive in scan.Drives)
         {
             text.AppendLine(drive.Path);
-            text.AppendLine(LocalText.Format($"Znaleziono — {Describe(drive.Total)}"));
+            text.AppendLine(LocalText.Format($"Znaleziono — {Describe(Found(drive, includePreservedFolders))}"));
             text.AppendLine(LocalText.Format($"Do usunięcia — {Describe(drive.Removable)}"));
             text.AppendLine();
         }
 
         Counts removable = Removable(scan);
-        text.AppendLine(LocalText.Format($"Łącznie znaleziono — {Describe(Total(scan))}"));
+        text.AppendLine(LocalText.Format($"Łącznie znaleziono — {Describe(Found(scan, includePreservedFolders))}"));
         text.AppendLine(LocalText.Format($"Łącznie do usunięcia — {Describe(removable)}"));
         AppendIssues(text, scan.Issues, LocalText.Get("Uwagi ze skanowania"));
         text.AppendLine();
@@ -62,7 +66,8 @@ internal static class ReportText
         return text.ToString();
     }
 
-    public static string Summary(ScanResult scan, CleanupResult? cleanup = null, Issues? cleanupScanIssues = null)
+    public static string Summary(ScanResult scan, CleanupResult? cleanup = null, Issues? cleanupScanIssues = null,
+        bool includePreservedFolders = false)
     {
         StringBuilder text = new();
         if (cleanup is not null)
@@ -76,7 +81,7 @@ internal static class ReportText
         }
         else
         {
-            text.AppendLine(LocalText.Format($"Łącznie znaleziono — {Describe(Total(scan))}."));
+            text.AppendLine(LocalText.Format($"Łącznie znaleziono — {Describe(Found(scan, includePreservedFolders))}."));
             Counts removable = Removable(scan);
             text.AppendLine(removable.HasEntries ? LocalText.Format($"Do usunięcia — {Describe(removable)}.") : NothingToRemove);
         }
@@ -86,8 +91,9 @@ internal static class ReportText
         return text.ToString().TrimEnd();
     }
 
-    public static string Confirmation(ScanResult scan) =>
-        Summary(scan) + Environment.NewLine + LocalText.Get("Czy trwale usunąć wskazane elementy?");
+    public static string Confirmation(ScanResult scan, bool includePreservedFolders) =>
+        Summary(scan, includePreservedFolders: includePreservedFolders) + Environment.NewLine +
+        LocalText.Get("Czy trwale usunąć wskazane elementy?");
 
     public static string CleanupAnnouncement(CleanupResult cleanup, Issues scanIssues)
     {

@@ -105,12 +105,16 @@ class TrashCleanerSettings(settingsDialogs.SettingsPanel):
         self.add_action(actions, tr("W&yjątki…"), lambda event: self.edit_exclusions())
         helper.addItem(actions)
         reporting = self.plugin.schedule.reporting
+        self.include_preserved_folders = wx.CheckBox(
+            self, label=tr("Uwzględniaj zachowane foldery pierwszego poziomu w &raporcie"),
+        )
         self.show_summary = wx.CheckBox(self, label=tr("Pokaż po&dsumowanie po czyszczeniu"))
         self.auto_save_report = wx.CheckBox(self, label=tr("Zapisuj raport auto&matycznie"))
         self.ask_to_save_report = wx.CheckBox(self, label=tr("Pyta&j o zapisanie raportu po czyszczeniu"))
         self.log_errors = wx.CheckBox(self, label=tr("Zapisuj &dziennik błędów w Dokumentach"))
         self.ask_to_save_log = wx.CheckBox(self, label=tr("Pytaj o zapisanie dziennika &błędów po czyszczeniu"))
-        for control, checked in ((self.show_summary, reporting.show_summary),
+        for control, checked in ((self.include_preserved_folders, reporting.include_preserved_folders),
+                                 (self.show_summary, reporting.show_summary),
                                  (self.auto_save_report, reporting.auto_save),
                                  (self.ask_to_save_report, reporting.ask_to_save),
                                  (self.log_errors, reporting.log_errors),
@@ -120,6 +124,9 @@ class TrashCleanerSettings(settingsDialogs.SettingsPanel):
         self.repair_permissions = wx.CheckBox(self, label=tr("Ponawiaj ręczne usuwanie własnych plików z &blokadą NTFS"))
         self.repair_permissions.SetValue(self.plugin.schedule.repair_permissions)
         helper.addItem(self.repair_permissions)
+        self.remove_broken_junctions = wx.CheckBox(self, label=tr("Usuwaj &osierocone dowiązania katalogowe"))
+        self.remove_broken_junctions.SetValue(self.plugin.schedule.remove_broken_junctions)
+        helper.addItem(self.remove_broken_junctions)
 
         updates = self.plugin.schedule.updates
         self.update_frequency = helper.addLabeledControl(
@@ -293,10 +300,12 @@ class TrashCleanerSettings(settingsDialogs.SettingsPanel):
                 self.read_selection(self.manual_controls), self.read_selection(self.automatic_controls),
                 tuple(self.custom), tuple(sorted(self.hidden)), self.exclusions,
                 Reporting(self.show_summary.GetValue(), self.auto_save_report.GetValue(),
-                          self.ask_to_save_report.GetValue(), self.log_errors.GetValue(), self.ask_to_save_log.GetValue()),
+                          self.ask_to_save_report.GetValue(), self.log_errors.GetValue(), self.ask_to_save_log.GetValue(),
+                          self.include_preserved_folders.GetValue()),
                 UpdatePreferences(UPDATE_FREQUENCIES[self.update_frequency.GetSelection()][0],
                                   self.update_on_startup.GetValue()),
                 self.repair_permissions.GetValue(),
+                self.remove_broken_junctions.GetValue(),
             )
         except OSError:
             log.exception("Trash cleaner could not save the schedule")
@@ -877,20 +886,23 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
     def save_settings(self, key: str, manual: Selection, automatic: Selection,
                       custom: tuple[CustomFolder, ...] = (), hidden: tuple[str, ...] = (),
                       exclusions: tuple[ExcludedPath, ...] = (), reporting: Reporting = Reporting(),
-                      updates: UpdatePreferences | None = None, repair_permissions: bool | None = None) -> None:
+                      updates: UpdatePreferences | None = None, repair_permissions: bool | None = None,
+                      remove_broken_junctions: bool | None = None) -> None:
         if updates is None:
             updates = self.schedule.updates
         if repair_permissions is None:
             repair_permissions = self.schedule.repair_permissions
+        if remove_broken_junctions is None:
+            remove_broken_junctions = self.schedule.remove_broken_junctions
         update_interval_changed = updates.hours != self.schedule.updates.hours
         interval_changed = key != self.schedule.key
         if interval_changed:
             schedule = Schedule.starting_at(key, time.time(), manual, automatic, custom, hidden, exclusions, reporting,
-                                            updates, repair_permissions)
+                                            updates, repair_permissions, remove_broken_junctions)
         else:
             schedule = replace(self.schedule, manual=manual, automatic=automatic, custom=custom, hidden=hidden,
                                exclusions=exclusions, reporting=reporting, updates=updates,
-                               repair_permissions=repair_permissions)
+                               repair_permissions=repair_permissions, remove_broken_junctions=remove_broken_junctions)
         if schedule == self.schedule:
             try:
                 if Schedule.read(SCHEDULE_PATH) == schedule:
@@ -946,6 +958,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
                 self.schedule.key, now, self.schedule.manual, self.schedule.automatic,
                 self.schedule.custom, self.schedule.hidden,
                 self.schedule.exclusions, self.schedule.reporting, self.schedule.updates, self.schedule.repair_permissions,
+                self.schedule.remove_broken_junctions,
             )
             try:
                 next_schedule.write(SCHEDULE_PATH)
@@ -1009,6 +1022,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
             hidden=self.schedule.hidden,
             reporting=self.schedule.reporting,
             repair_permissions=self.schedule.repair_permissions,
+            remove_broken_junctions=self.schedule.remove_broken_junctions,
         )
         self._operation = operation
         operation.start()

@@ -12,7 +12,7 @@ internal sealed record CleanupTarget(string Id, string Label)
 }
 internal sealed record CleanupAgeOption(int Days, string Label);
 internal sealed record CleanupReporting(bool ShowSummary = false, bool AutoSave = false, bool AskToSave = false, bool LogErrors = true,
-    bool AskToSaveLog = false)
+    bool AskToSaveLog = false, bool IncludePreservedFolders = false)
 {
     [JsonIgnore]
     public bool IsEnabled => ShowSummary || AutoSave || AskToSave;
@@ -25,6 +25,7 @@ internal sealed record CleanupSelection(IReadOnlySet<string> Targets, int Minimu
     public IReadOnlyList<ExcludedPath> Exclusions { get; init; } = [];
     public CleanupReporting Reporting { get; init; } = new();
     public bool RepairPermissions { get; init; }
+    public bool RemoveBrokenJunctions { get; init; } = true;
     public int UpdateIntervalHours { get; init; } = 1;
 }
 
@@ -37,6 +38,7 @@ internal sealed record CleanupLocation(
     public int MinimumAgeDays { get; init; }
     public bool IsCustom { get; init; }
     public bool AllowsPermissionRepair { get; init; }
+    public bool RemoveBrokenJunctions { get; init; }
     public string? Description { get; init; }
     public CleanupExclusions Exclusions { get; init; } = CleanupExclusions.None;
 }
@@ -116,7 +118,11 @@ internal static class CleanupTargets
     {
         CleanupExclusions exclusions = new(selection.Exclusions.Select(item => item.Path));
         foreach (CustomFolder folder in selection.CustomFolders.Where(folder => selection.Targets.Contains(folder.Id)))
-            yield return folder.Location() with { Exclusions = exclusions, AllowsPermissionRepair = true, Description = folder.Description };
+            yield return folder.Location() with
+            {
+                Exclusions = exclusions, AllowsPermissionRepair = true, Description = folder.Description,
+                RemoveBrokenJunctions = selection.RemoveBrokenJunctions
+            };
 
         foreach (FactoryLocation entry in FactoryLocations())
         {
@@ -126,7 +132,8 @@ internal static class CleanupTargets
                 yield return entry.Location with
                 {
                     MinimumAgeDays = entry.Location.PreserveTopFolders ? 0 : selection.MinimumAgeDays,
-                    Exclusions = exclusions
+                    Exclusions = exclusions,
+                    RemoveBrokenJunctions = entry.Location.PreserveTopFolders && selection.RemoveBrokenJunctions
                 };
         }
     }
@@ -246,7 +253,8 @@ internal static class CleanupTargets
     public static IEnumerable<CleanupLocation> TrashOnDrives(IEnumerable<string> drives) =>
         drives.Select(drive => new CleanupLocation(drive, ["work", "Trash"], PreserveTopFolders: true)
         {
-            AllowsPermissionRepair = true
+            AllowsPermissionRepair = true,
+            RemoveBrokenJunctions = true
         });
 
     internal static CleanupLocation Cache(string folder, string[] children, Action? guard = null,

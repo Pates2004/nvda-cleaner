@@ -7,7 +7,7 @@ internal static class CleanupPreferences
 {
     private sealed record SavedSelection(string[] Targets, int? MinimumAgeDays, CustomFolder[]? CustomFolders,
         string[]? HiddenTargets, JsonElement? Exclusions, CleanupReporting? Reporting, bool RepairPermissions = false,
-        int UpdateIntervalHours = 1);
+        int UpdateIntervalHours = 1, bool RemoveBrokenJunctions = true);
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     public static string FilePath { get; } = Path.Combine(AppContext.BaseDirectory, "cleanup-settings.json");
 
@@ -34,6 +34,7 @@ internal static class CleanupPreferences
                 Exclusions = ReadExclusions(stored.Exclusions),
                 Reporting = stored.Reporting ?? new(),
                 RepairPermissions = stored.RepairPermissions,
+                RemoveBrokenJunctions = stored.RemoveBrokenJunctions,
                 UpdateIntervalHours = UpdateFrequency.Options.Any(option => option.Hours == stored.UpdateIntervalHours)
                     ? stored.UpdateIntervalHours : 1
             };
@@ -68,7 +69,7 @@ internal static class CleanupPreferences
             SavedSelection stored = new([.. selection.Targets.Order(StringComparer.Ordinal)], selection.MinimumAgeDays,
                 [.. selection.CustomFolders], [.. selection.HiddenTargets.Order(StringComparer.Ordinal)],
                 JsonSerializer.SerializeToElement(selection.Exclusions, JsonOptions), selection.Reporting,
-                selection.RepairPermissions, selection.UpdateIntervalHours);
+                selection.RepairPermissions, selection.UpdateIntervalHours, selection.RemoveBrokenJunctions);
             File.WriteAllText(temporary, JsonSerializer.Serialize(stored, JsonOptions));
             File.Move(temporary, path, overwrite: true);
         }
@@ -111,6 +112,10 @@ internal sealed class CleanupSettingsForm : Form
     {
         Text = "Ponawiaj ręczne usuwanie własnych plików z &blokadą NTFS", AutoSize = true
     };
+    private readonly CheckBox removeBrokenJunctions = new()
+    {
+        Text = "Usuwaj &osierocone dowiązania katalogowe", AutoSize = true
+    };
     private readonly ComboBox updateFrequency = new()
     {
         DropDownStyle = ComboBoxStyle.DropDownList,
@@ -123,6 +128,10 @@ internal sealed class CleanupSettingsForm : Form
     private readonly CheckBox logErrors = new() { Text = "Zapisuj &dziennik błędów w Dokumentach", AutoSize = true };
     private readonly CheckBox askToSaveLog = new() { Text = "Pytaj o zapisanie dziennika &błędów po czyszczeniu", AutoSize = true };
     private readonly CheckBox askToSaveReport = new() { Text = "Pyta&j o zapisanie raportu po czyszczeniu", AutoSize = true };
+    private readonly CheckBox includePreservedFolders = new()
+    {
+        Text = "Uwzględniaj zachowane foldery pierwszego poziomu w &raporcie", AutoSize = true
+    };
     private readonly ComboBox age = new()
     {
         DropDownStyle = ComboBoxStyle.DropDownList,
@@ -136,8 +145,10 @@ internal sealed class CleanupSettingsForm : Form
             CustomFolders = custom.ToArray(),
             HiddenTargets = new HashSet<string>(hidden, StringComparer.Ordinal),
             Exclusions = exclusions,
-            Reporting = new(showSummary.Checked, autoSaveReport.Checked, askToSaveReport.Checked, logErrors.Checked, askToSaveLog.Checked),
+            Reporting = new(showSummary.Checked, autoSaveReport.Checked, askToSaveReport.Checked, logErrors.Checked,
+                askToSaveLog.Checked, includePreservedFolders.Checked),
             RepairPermissions = repairPermissions.Checked,
+            RemoveBrokenJunctions = removeBrokenJunctions.Checked,
             UpdateIntervalHours = ((UpdateFrequency)updateFrequency.SelectedItem!).Hours
         };
 
@@ -201,10 +212,13 @@ internal sealed class CleanupSettingsForm : Form
         showSummary.Checked = selected.Reporting.ShowSummary;
         autoSaveReport.Checked = selected.Reporting.AutoSave;
         askToSaveReport.Checked = selected.Reporting.AskToSave;
+        includePreservedFolders.Checked = selected.Reporting.IncludePreservedFolders;
         logErrors.Checked = selected.Reporting.LogErrors;
         askToSaveLog.Checked = selected.Reporting.AskToSaveLog;
         repairPermissions.Checked = selected.RepairPermissions;
-        layout.Controls.AddRange([showSummary, autoSaveReport, askToSaveReport, logErrors, askToSaveLog, repairPermissions]);
+        removeBrokenJunctions.Checked = selected.RemoveBrokenJunctions;
+        layout.Controls.AddRange([includePreservedFolders, showSummary, autoSaveReport, askToSaveReport, logErrors,
+            askToSaveLog, repairPermissions, removeBrokenJunctions]);
 
         layout.Controls.Add(new Label { Text = "Automatyczne sprawdzanie a&ktualizacji", AutoSize = true });
         updateFrequency.Items.AddRange(UpdateFrequency.Options);

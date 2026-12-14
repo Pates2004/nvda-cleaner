@@ -42,7 +42,7 @@ W oknach dodawania własnego folderu i wyjątku możesz opcjonalnie wpisać **Op
 
 Włącz **Ponawiaj ręczne usuwanie własnych plików z blokadą NTFS**, jeśli plik ma jawny zakaz usuwania dla Twojego konta. Opcja działa po potwierdzeniu czyszczenia (w NVDA przez **NVDA+Delete**) w `work\Trash` i we własnych folderach. Program na czas otwarcia pliku cofa konkretną odmowę i przywraca uprawnienia przed usunięciem. Naprawa obejmuje zwykłe pliki należące do Ciebie z jednym dowiązaniem twardym.
 
-Czyszczenie usuwa dane trwale. Silnik pomija brakujące lokalizacje oraz dowiązania i inne punkty ponownej analizy. Jeśli plan jest pusty, wyświetla „Brak rzeczy do usunięcia”. Podsumowanie podaje łączne liczby i rozmiar, a pole szczegółów zawiera rozbicie na lokalizacje i uwagi.
+Czyszczenie usuwa dane trwale. **Usuwaj osierocone dowiązania katalogowe** jest domyślnie włączone dla czyszczonej zawartości koszy roboczych i własnych folderów. Program usuwa wpis dowiązania NTFS do nieistniejącego katalogu na dostępnym dysku lokalnym, po czym może usunąć opróżniony podfolder. Brakujące lokalizacje, działające dowiązania i pozostałe punkty ponownej analizy są pomijane. Jeśli plan jest pusty, program wyświetla „Brak rzeczy do usunięcia”.
 
 ## Czyszczenie interaktywne
 
@@ -50,8 +50,9 @@ Uruchom **Czyszczenie interaktywne…** w aplikacji lub naciśnij **Ctrl+NVDA+De
 
 ## Podsumowanie i pliki raportów
 
-W **Ustawieniach** aplikacji Windows i dodatku NVDA możesz włączyć trzy opcje, które domyślnie są odznaczone.
+W **Ustawieniach** aplikacji Windows i dodatku NVDA możesz włączyć poniższe opcje. Domyślnie są odznaczone.
 
+- **Uwzględniaj zachowane foldery pierwszego poziomu w raporcie** dolicza bezpośrednie podfoldery w podglądzie skanowania dla `work\Trash` i własnych wpisów w trybie **Tylko zawartość podfolderów**.
 - **Pokaż podsumowanie po czyszczeniu** otwiera okno z liczbą usuniętych plików i folderów oraz szacunkową ilością odzyskanego miejsca na dysku. Okno ma przyciski **OK** i **Zapisz raport**.
 - **Zapisuj raport automatycznie** tworzy plik w folderze Dokumenty po zakończeniu czyszczenia.
 - **Pytaj o zapisanie raportu po czyszczeniu** wyświetla pytanie, jeśli raport z tego czyszczenia jeszcze nie został zapisany.

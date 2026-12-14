@@ -15,7 +15,7 @@ internal static class EngineProgram
     };
     private static readonly JsonSerializerOptions RequestOptions = new(JsonSerializerDefaults.Web);
     private sealed record CleanupRequest(string[] Targets, int MinimumAgeDays, CustomFolder[]? CustomFolders,
-        string[]? Exclusions, string[]? HiddenTargets, CleanupReporting? Reporting);
+        string[]? Exclusions, string[]? HiddenTargets, CleanupReporting? Reporting, bool RemoveBrokenJunctions = true);
 
     private static int Main(string[] args)
     {
@@ -113,7 +113,8 @@ internal static class EngineProgram
             CustomFolders = folders,
             Exclusions = CleanupExclusions.Read((payload.Exclusions ?? []).Select(path => new ExcludedPath(path))),
             HiddenTargets = CleanupTargets.Parse(payload.HiddenTargets ?? []),
-            Reporting = payload.Reporting ?? new()
+            Reporting = payload.Reporting ?? new(),
+            RemoveBrokenJunctions = payload.RemoveBrokenJunctions
         };
     }
 
@@ -134,8 +135,9 @@ internal static class EngineProgram
         Send(output, new
         {
             Phase = "preview",
-            Summary = canClean ? ReportText.Confirmation(scan) : ReportText.Summary(scan),
-            Text = ReportText.Create(scan, cleanup: null),
+            Summary = canClean ? ReportText.Confirmation(scan, options.IncludePreservedFolders)
+                : ReportText.Summary(scan, includePreservedFolders: options.IncludePreservedFolders),
+            Text = ReportText.Create(scan, cleanup: null, includePreservedFolders: options.IncludePreservedFolders),
             CanClean = canClean,
             CanRepairPermissions = scan.Drives.Any(plan => plan.Removable.HasEntries && plan.Location.AllowsPermissionRepair),
             Issues = scan.Issues.Count,
