@@ -35,7 +35,7 @@ Zużyte paczki i pliki robocze trafiają do podfolderu `work\Trash\Trash\Aktuali
 ## Miejsca i reguły czyszczenia
 
 - **`C:\work\Trash` i `D:\work\Trash`.** Są osobnymi pozycjami i domyślnie są odznaczone. Czyszczą zawartość bezpośrednich podfolderów. Przykładowo usuwają `D:\work\Trash\mama\stary.txt`, zachowując `D:\work\Trash\mama` oraz pliki leżące bezpośrednio w `D:\work\Trash`. Katalog na innym dysku możesz dodać jako własny.
-- **Temp i pamięci podręczne.** Każda pozycja pokazuje konkretną ścieżkę. Fabrycznie zaznaczone są standardowe miejsca Windows, w tym Temp użytkownika i systemu, `TempState` aplikacji pakietowych i pobrane pakiety Windows Update. Opcje takie jak `C:\Temp` oraz rozpoznane pamięci Unigrama, Kodeksika, Firefoksa, Chrome, Edge, Opery, Opery GX, Thunderbirda, Brave, Vivaldiego, Steam, Discorda i NuGet można włączyć osobno. Minimalny wiek elementów wynosi domyślnie 7 dni. Dostępny jest wybór **Bez progu wieku**. Aktywne aplikacje lub usługi mogą wstrzymać część czyszczenia.
+- **Temp i pamięci podręczne.** Każda pozycja pokazuje konkretną ścieżkę. Fabrycznie zaznaczone są standardowe miejsca Windows, w tym Temp użytkownika i systemu, `TempState` aplikacji pakietowych i pobrane pakiety Windows Update. Opcje takie jak `C:\Temp` oraz rozpoznane pamięci Unigrama, Kodeksika, Firefoksa, Chrome, Edge, Opery, Opery GX, Thunderbirda, Brave, Vivaldiego, Steam, Discorda i NuGet można włączyć osobno. Domyślne czyszczenie ręczne działa **bez progu wieku**, a czyszczenie automatyczne NVDA ma próg **7 dni**. Aktywne aplikacje lub usługi mogą wstrzymać część czyszczenia.
 - **Własne foldery.** W ustawieniach wybierz **Dodaj folder…**. **Cała zawartość** obejmuje pliki i wszystkie podfoldery w środku. **Tylko zawartość podfolderów** działa tak jak opcja `work\Trash`. Oba tryby zachowują sam wybrany folder. Własne foldery i `work\Trash` są czyszczone bez progu wieku.
 
 Na liście użyj strzałek i spacji, aby zmienić zaznaczenie. Delete usuwa wskazaną pozycję z ustawień. **Usuń wszystkie** opróżnia listę, a **Przywróć fabryczne** odtwarza listę i domyślne zaznaczenia. W NVDA obie listy dzielą pozycje, a ich zaznaczenia są niezależne. Nowy własny folder jest zaznaczony dla skrótów.
@@ -70,6 +70,8 @@ W NVDA te opcje dotyczą czyszczenia z obu skrótów i zaplanowanych cykli. Gdy 
 Przez przycisk **Ostatnie uwagi…** w ustawieniach aplikacji i dodatku możesz odczytać szczegóły ostatniego czyszczenia w bieżącej sesji. Opcja **Zapisuj dziennik błędów w Dokumentach** jest domyślnie zaznaczona. Jeżeli wystąpią uwagi, oba programy dopisują szczegóły do pliku `Trashcleanererror.log`. Pozycja **Otwórz dziennik czyszczenia** otwiera plik w Notatniku. Domyślnie odznaczone pole **Pytaj o zapisanie dziennika błędów po czyszczeniu** pozwala potwierdzić zapis, gdy pojawiły się uwagi i dziennik nie został jeszcze zapisany. Aby zapisywać tylko po potwierdzeniu, odznacz automatyczny zapis dziennika.
 
 Na listach czyszczenia dostępne są osobne ścieżki cache shaderów Chrome i Edge, w tym cache Dawn z profili przeglądarek i znane katalogi `GPUPersistentCache`. Są domyślnie odznaczone i czyszczone po zamknięciu odpowiedniej przeglądarki.
+
+Firefox i Thunderbird mają osobne wpisy dla katalogów `cache2\entries` i `cache2\doomed` oraz plików indeksu cache. Wykrywane są profile instalatora, Sklepu Microsoft i prawidłowe profile zapisane w `profiles.ini`. Przed czyszczeniem zamknij odpowiedni program.
 
 ## Podziękowania
 

@@ -45,11 +45,11 @@ internal sealed record CleanupLocation(
 
 internal static class CleanupTargets
 {
-    private sealed record Catalog(int DefaultAgeDays, CleanupAgeOption[] AgeOptions, CleanupTarget[] Targets);
+    private sealed record Catalog(int DefaultManualAgeDays, CleanupAgeOption[] AgeOptions, CleanupTarget[] Targets);
     private static readonly Catalog Configuration = LoadCatalog();
     public static CleanupTarget[] Options => Configuration.Targets;
     public static CleanupAgeOption[] AgeOptions => Configuration.AgeOptions;
-    public static int DefaultAgeDays => Configuration.DefaultAgeDays;
+    public static int DefaultAgeDays => Configuration.DefaultManualAgeDays;
 
     public static int ValidateAge(int days) => AgeOptions.Any(option => option.Days == days)
         ? days : throw new InvalidDataException(LocalText.Get("Nieprawidłowy minimalny wiek plików."));
@@ -159,12 +159,13 @@ internal static class CleanupTargets
         {
             var (category, location) = group.First();
             string hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(group.Key.ToUpperInvariant())));
-            CleanupTarget option = new($"loc:{hash}", $"{category.Label} — {location.Path}")
+            string label = location.Description is null ? category.Label : $"{category.Label} ({location.Description})";
+            CleanupTarget option = new($"loc:{hash}", $"{label} — {location.Path}")
             {
                 Categories = [.. group.Select(item => item.option.Id).Distinct(StringComparer.Ordinal)],
                 Default = group.Any(item => item.option.Default)
             };
-            yield return new(option, location with { Description = category.Label });
+            yield return new(option, location with { Description = label });
         }
     }
 

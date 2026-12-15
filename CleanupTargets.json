@@ -1,5 +1,6 @@
 {
-  "DefaultAgeDays": 7,
+  "DefaultManualAgeDays": 0,
+  "DefaultAutomaticAgeDays": 7,
   "AgeOptions": [
     { "Days": 0, "Label": "Bez progu wieku" },
     { "Days": 1, "Label": "Co najmniej 1 dzień" },

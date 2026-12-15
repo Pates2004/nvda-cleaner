@@ -19,7 +19,8 @@ TARGETS = tuple((entry["Id"], entry["Label"]) for entry in CATALOG["Targets"])
 ALL_TARGETS = tuple(key for key, _ in TARGETS)
 DEFAULT_TARGETS = tuple(entry["Id"] for entry in CATALOG["Targets"] if entry.get("Default"))
 AGES = tuple((entry["Days"], entry["Label"]) for entry in CATALOG["AgeOptions"])
-DEFAULT_AGE = CATALOG["DefaultAgeDays"]
+DEFAULT_MANUAL_AGE = CATALOG["DefaultManualAgeDays"]
+DEFAULT_AUTOMATIC_AGE = CATALOG["DefaultAutomaticAgeDays"]
 
 
 def is_location_id(value) -> bool:
@@ -148,10 +149,10 @@ class CustomFolder:
 @dataclass(frozen=True)
 class Selection:
     targets: tuple[str, ...] = DEFAULT_TARGETS
-    age_days: int = DEFAULT_AGE
+    age_days: int = DEFAULT_MANUAL_AGE
 
     @classmethod
-    def read(cls, data, available=ALL_TARGETS) -> "Selection":
+    def read(cls, data, available=ALL_TARGETS, *, default_age=DEFAULT_MANUAL_AGE) -> "Selection":
         if not isinstance(data, dict):
             raise ValueError("Invalid cleanup selection")
         selected = data.get("targets", list(DEFAULT_TARGETS))
@@ -159,7 +160,7 @@ class Selection:
             raise ValueError("Invalid cleanup targets")
         if any(key not in available and not is_location_id(key) for key in selected):
             raise ValueError("Unknown cleanup targets")
-        age_days = data.get("ageDays", DEFAULT_AGE)
+        age_days = data.get("ageDays", default_age)
         if type(age_days) is not int or age_days not in {days for days, _ in AGES}:
             raise ValueError("Invalid minimum age")
         return cls(tuple(dict.fromkeys(selected)), age_days)
@@ -228,7 +229,7 @@ class Schedule:
     key: str
     due: float | None = None
     manual: Selection = Selection()
-    automatic: Selection = Selection()
+    automatic: Selection = Selection(age_days=DEFAULT_AUTOMATIC_AGE)
     custom: tuple[CustomFolder, ...] = ()
     hidden: tuple[str, ...] = ()
     exclusions: tuple[ExcludedPath, ...] = ()
@@ -273,7 +274,7 @@ class Schedule:
         available = ALL_TARGETS + tuple(item.id for item in custom)
         legacy = {"targets": data.get("targets", list(DEFAULT_TARGETS))}
         manual = Selection.read(data.get("manual", legacy), available)
-        automatic = Selection.read(data.get("automatic", legacy), available)
+        automatic = Selection.read(data.get("automatic", legacy), available, default_age=DEFAULT_AUTOMATIC_AGE)
         manual = Selection(tuple(key for key in manual.targets if key not in hidden), manual.age_days)
         automatic = Selection(tuple(key for key in automatic.targets if key not in hidden), automatic.age_days)
         exclusions = read_exclusions(data.get("exclusions", []))

@@ -676,7 +676,9 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
         self._update_parent = None
         self._checking_in_background = False
         self._pending_update = None
-        self.schedule = Schedule(NEVER, manual=Selection(()), automatic=Selection(()))
+        default = Schedule(NEVER)
+        self.schedule = replace(default, manual=replace(default.manual, targets=()),
+                                automatic=replace(default.automatic, targets=()))
         if not self._active:
             return
 

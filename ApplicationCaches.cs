@@ -15,6 +15,10 @@ internal static partial class ApplicationCaches
             "profile_photos", "stories", "wallpapers", "notification_sounds"];
     private static readonly string[] AmdShaderFolders =
         ["DX9Cache", "DxCache", "DxcCache", "OglCache", "VkCache"];
+    private static readonly string[] FirefoxPackages = ["Mozilla.Firefox_n80bbvh6b1yt2"];
+    private static readonly string[] ThunderbirdPackages =
+        ["MozillaThunderbird.MZLA_h5892qc0xkpca", "MozillaThunderbird.MozillaThunderbirdRelease_h5892qc0xkpca"];
+    private static readonly char[] InvalidPathComponent = Path.GetInvalidFileNameChars();
     private static readonly EnumerationOptions ProfileEnumeration = new()
     {
         AttributesToSkip = FileAttributes.ReparsePoint,
@@ -65,8 +69,8 @@ internal static partial class ApplicationCaches
 
         if (selected.Contains("firefox"))
         {
-            foreach (CleanupLocation location in MozillaCache(Path.Combine(appData, "Mozilla", "Firefox", "Profiles"),
-                         WhenClosed("Firefox", processRunning, "firefox")))
+            foreach (CleanupLocation location in MozillaCaches(appData, roamingData, ["Mozilla", "Firefox"],
+                         FirefoxPackages, WhenClosed("Firefox", processRunning, "firefox")))
                 yield return location;
         }
 
@@ -86,18 +90,9 @@ internal static partial class ApplicationCaches
 
         if (selected.Contains("thunderbird"))
         {
-            Action guard = WhenClosed("Thunderbird", processRunning, "thunderbird");
-            foreach (CleanupLocation location in MozillaCache(Path.Combine(appData, "Thunderbird", "Profiles"), guard))
+            foreach (CleanupLocation location in MozillaCaches(appData, roamingData, ["Thunderbird"],
+                         ThunderbirdPackages, WhenClosed("Thunderbird", processRunning, "thunderbird")))
                 yield return location;
-
-            string packages = Path.Combine(appData, "Packages");
-            foreach (string package in DirectoryNames(packages).Where(name =>
-                         name.StartsWith("MozillaThunderbird.MZLA_", StringComparison.OrdinalIgnoreCase)))
-            {
-                string profiles = Path.Combine(packages, package, "LocalCache", "Local", "Thunderbird", "Profiles");
-                foreach (CleanupLocation location in MozillaCache(profiles, guard))
-                    yield return location;
-            }
         }
 
         foreach ((string category, string product) in new[] { ("opera", "Opera Stable"), ("operaGx", "Opera GX Stable") })
@@ -196,14 +191,144 @@ internal static partial class ApplicationCaches
         }
     }
 
-    private static IEnumerable<CleanupLocation> MozillaCache(string profiles, Action guard)
+    private static IEnumerable<CleanupLocation> MozillaCaches(string local, string? roaming, string[] appPath,
+        string[] packages, Action guard)
     {
-        foreach (string profile in DirectoryNames(profiles))
+        var installations = new List<(string Local, string? Roaming)>
         {
-            yield return CleanupTargets.Cache(profiles, [profile, "cache2", "entries"], guard);
-            yield return CleanupTargets.Cache(profiles, [profile, "cache2", "doomed"], guard);
+            (Path.Combine([local, .. appPath]),
+                Path.IsPathFullyQualified(roaming ?? "") ? Path.Combine([roaming!, .. appPath]) : null)
+        };
+        foreach (string package in packages)
+        {
+            string packageCache = Path.Combine(local, "Packages", package, "LocalCache");
+            installations.Add((Path.Combine([packageCache, "Local", .. appPath]),
+                Path.Combine([packageCache, "Roaming", .. appPath])));
+        }
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (localRoot, roamingRoot) in installations)
+        {
+            foreach (var (profile, external) in MozillaProfiles(localRoot, roamingRoot))
+            {
+                string cache = Path.Combine(profile, "cache2");
+                if (!IsOrdinary(cache, directory: true) || !seen.Add(cache))
+                    continue;
+
+                foreach (string folder in new[] { "entries", "doomed" })
+                    yield return CleanupTargets.Cache(cache, [folder], guard) with { IsCustom = external };
+                yield return CleanupTargets.Cache(cache, [], guard, IsMozillaCacheIndex) with
+                {
+                    IsCustom = external, Description = LocalText.Get("Indeks cache")
+                };
+            }
         }
     }
+
+    private static IEnumerable<(string Profile, bool External)> MozillaProfiles(string local, string? roaming)
+    {
+        foreach (string root in roaming is null ? [local] : new[] { local, roaming })
+        {
+            string profiles = Path.Combine(root, "Profiles");
+            foreach (string name in DirectoryNames(profiles))
+                yield return (Path.Combine(profiles, name), false);
+        }
+        if (roaming is null)
+            yield break;
+
+        foreach (var (path, relative) in ReadMozillaProfilePaths(Path.Combine(roaming, "profiles.ini")))
+        {
+            if (relative)
+            {
+                if (!Path.IsPathRooted(path) && path.Split('\\', '/').All(part => part.Length != 0
+                        && !part.EndsWith('.') && !part.EndsWith(' ') && part.AsSpan().IndexOfAny(InvalidPathComponent) < 0))
+                    yield return (Path.Combine(local, path).Replace('/', '\\'), false);
+            }
+            else if (ExternalMozillaProfile(path) is string profile)
+            {
+                yield return (profile, true);
+            }
+        }
+    }
+
+    private static IEnumerable<(string Path, bool Relative)> ReadMozillaProfilePaths(string file)
+    {
+        const int maxLength = 128 * 1024;
+        if (!IsOrdinary(file, directory: false))
+            yield break;
+
+        char[] buffer = new char[maxLength + 1];
+        int length;
+        try
+        {
+            using StreamReader reader = File.OpenText(file);
+            length = reader.ReadBlock(buffer, 0, buffer.Length);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            yield break;
+        }
+        if (length > maxLength)
+            yield break;
+
+        using StringReader ini = new(new string(buffer, 0, length));
+        bool profileSection = false;
+        string? path = null;
+        string? relative = null;
+        while (true)
+        {
+            string? line = ini.ReadLine()?.Trim();
+            if (line is null || line.StartsWith('['))
+            {
+                if (profileSection && !string.IsNullOrEmpty(path) && relative is "0" or "1")
+                    yield return (path, relative == "1");
+                if (line is null)
+                    yield break;
+                profileSection = MozillaProfileSection().IsMatch(line);
+                path = null;
+                relative = null;
+            }
+            else if (profileSection && line.StartsWith("Path=", StringComparison.Ordinal))
+            {
+                path = line[5..];
+            }
+            else if (profileSection && line.StartsWith("IsRelative=", StringComparison.Ordinal))
+            {
+                relative = line[11..];
+            }
+        }
+    }
+
+    private static string? ExternalMozillaProfile(string path)
+    {
+        try
+        {
+            string profile = CustomFolder.Normalize(path);
+            return IsOrdinary(Path.Combine(profile, "prefs.js"), directory: false) ? profile : null;
+        }
+        catch (Exception error) when (error is InvalidDataException or ArgumentException or IOException)
+        {
+            return null;
+        }
+    }
+
+    private static bool IsOrdinary(string path, bool directory)
+    {
+        try
+        {
+            FileAttributes attributes = File.GetAttributes(path);
+            return !attributes.HasFlag(FileAttributes.ReparsePoint) && attributes.HasFlag(FileAttributes.Directory) == directory;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return false;
+        }
+    }
+
+    private static bool IsMozillaCacheIndex(string name) =>
+        name.Equals("index", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("index.log", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("index.tmp", StringComparison.OrdinalIgnoreCase);
 
     private static IEnumerable<CleanupLocation> Chromium(string profiles, Action guard, bool includeLegacy = false)
     {
@@ -284,6 +409,9 @@ internal static partial class ApplicationCaches
 
     [GeneratedRegex(@"\A(?:Default|Profile [0-9]+|Guest Profile)\z", RegexOptions.CultureInvariant)]
     private static partial Regex ChromiumProfile();
+
+    [GeneratedRegex(@"\A\[Profile[0-9]+\]\z", RegexOptions.CultureInvariant)]
+    private static partial Regex MozillaProfileSection();
 
     [GeneratedRegex(@"\A[A-Za-z0-9.-]+_[a-z0-9]{13}\z", RegexOptions.CultureInvariant)]
     private static partial Regex PackageFamily();
